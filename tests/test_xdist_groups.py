@@ -7,6 +7,7 @@ of its file; this test collects the end-to-end files and checks that every test 
 """
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -43,6 +44,7 @@ def test_every_e2e_test_has_an_xdist_group() -> None:
     done = subprocess.run(
         [sys.executable, "-c", COLLECT, *files],
         cwd=TESTS.parent,
+        env={k: v for k, v in os.environ.items() if k != "CAIRN_TEST_SHARD"},  # all e2e tests, not one shard
         capture_output=True,
         text=True,
         check=False,

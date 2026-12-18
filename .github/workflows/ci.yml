@@ -1,4 +1,11 @@
 # Thin wrappers: all logic is in `make check` and `ci/e2e`, so the same checks run anywhere.
+#
+# How much each job does is decided by ci/changed_scope.py (docs/testing.md), in the first step of every job:
+#   full  everything. This is also the answer in any doubt, so a step that is not `full` work must say so: the
+#         expensive steps run unless the answer is `docs` or `same` (an empty answer runs them).
+#   docs  a pull request that changes only documents: the lint, and the tests marked `reads_docs`.
+#   same  a push to main of content that the run of its pull request already tested in full.
+# No job is skipped: each one reports, so `check` still needs `success` everywhere.
 name: ci
 
 on:
@@ -6,8 +13,11 @@ on:
   push:
     branches: [main]
 
+# actions and pull-requests: ci/changed_scope.py asks the API which earlier run tested a commit of main.
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 # A new push to a pull request cancels the run of the older commit: only the newest commit counts.
 # On main, runs are not cancelled once started, but a waiting run is replaced by a newer one (the newer commit
@@ -17,13 +27,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  # Lint, types and the Python tests run in four jobs side by side. `check` below is the one the branch protection
+  # requires: it is green only when all four are. The tests are cut by tests/conftest.py (docs/testing.md).
+  lint:
     runs-on: [self-hosted, linux, x64, docker]
     timeout-minutes: 30
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
     steps:
+      # Depth 2: on a pull request the checkout is a merge commit, and its first parent is needed for the diff.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - id: scope
+        # The script of the base judges the pull request, never its own version (a change could break it).
+        # No script in the base, or any failure: full.
+        run: >-
+          git show HEAD^1:ci/changed_scope.py > "$RUNNER_TEMP/changed_scope.py"
+          && python3 "$RUNNER_TEMP/changed_scope.py"
+          || echo scope=full >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       # Hand the Actions cache to `docker build` in ci/in-container: run steps do not get these variables.
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         with:
@@ -31,17 +56,136 @@ jobs:
             for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL', 'ACTIONS_CACHE_SERVICE_V2']) {
               if (process.env[name]) core.exportVariable(name, process.env[name])
             }
-      - run: make check
+      - run: ci/in-container make --no-print-directory lint typecheck
+        if: steps.scope.outputs.scope != 'same'
+      # The guard of this workflow runs here too: the test shards would lose it with a shard that leaves the matrix.
+      - run: >-
+          ci/in-container pytest -q -p no:cacheprovider
+          tests/test_ci_speed.py::test_the_workflow_runs_every_check_and_check_needs_them
+        if: steps.scope.outputs.scope != 'docs' && steps.scope.outputs.scope != 'same'
+      # Documents only: the tests that read a document (the mark `reads_docs`, docs/testing.md).
+      - run: ci/in-container pytest -q -n auto --maxprocesses 4 --dist loadgroup -p no:cacheprovider -m reads_docs tests
+        if: steps.scope.outputs.scope == 'docs'
+      # Same content as a tested pull request: nothing to test, but the check image must be in the build cache of
+      # main. This builds it (and writes the cache) when this runner has no image for the current ci/ files.
+      - run: ci/in-container true
+        if: steps.scope.outputs.scope == 'same'
+
+  test:
+    name: test-${{ matrix.shard }}
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 30
+    # One output name per part: with one name, the value is the one of the last part that ends.
+    outputs:
+      scope_1: ${{ steps.part.outputs.scope_1 }}
+      scope_2: ${{ steps.part.outputs.scope_2 }}
+      scope_3: ${{ steps.part.outputs.scope_3 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      # Depth 2: on a pull request the checkout is a merge commit, and its first parent is needed for the diff.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: scope
+        # The script of the base judges the pull request, never its own version (a change could break it).
+        # No script in the base, or any failure: full.
+        run: >-
+          git show HEAD^1:ci/changed_scope.py > "$RUNNER_TEMP/changed_scope.py"
+          && python3 "$RUNNER_TEMP/changed_scope.py"
+          || echo scope=full >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # The output of a matrix job is the one of the part that ends last: each part writes its own name.
+      - id: part
+        run: echo "scope_$SHARD=$SCOPE" >> "$GITHUB_OUTPUT"
+        env:
+          SHARD: ${{ matrix.shard }}
+          SCOPE: ${{ steps.scope.outputs.scope }}
+      # Hand the Actions cache to `docker build` in ci/in-container: run steps do not get these variables.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        with:
+          script: |
+            for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL', 'ACTIONS_CACHE_SERVICE_V2']) {
+              if (process.env[name]) core.exportVariable(name, process.env[name])
+            }
+      - run: ci/in-container make --no-print-directory test
+        if: steps.scope.outputs.scope != 'docs' && steps.scope.outputs.scope != 'same'
+        env:
+          CAIRN_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # Always runs, and fails when a job it needs failed, was cancelled or was skipped: a skipped required check
+  # would count as green. It waits for e2e too, so that its record (below) is there before the merge.
+  #
+  # The record: the tree that a full run tested, written as the artifact `tested-tree-<tree>` of this run. A push to
+  # main reads it (ci/changed_scope.py) to skip a second run of the same content. It is written only when all three
+  # jobs succeeded and said exactly `full`. A missing output is not `full`. These steps may fail without making
+  # `check` red: the only cost is a second run on main.
+  check:
+    needs: [lint, test, e2e]
+    if: ${{ always() }}
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+        if: >-
+          github.event_name == 'pull_request'
+          && needs.lint.result == 'success' && needs.test.result == 'success' && needs.e2e.result == 'success'
+          && needs.lint.outputs.scope == 'full' && needs.e2e.outputs.scope == 'full'
+          && needs.test.outputs.scope_1 == 'full' && needs.test.outputs.scope_2 == 'full'
+          && needs.test.outputs.scope_3 == 'full'
+        continue-on-error: true
+        timeout-minutes: 1
+      - id: tree
+        run: echo "tree=$(git rev-parse -q --verify "$GITHUB_SHA^{tree}")" | tee tested-tree >> "$GITHUB_OUTPUT"
+        if: >-
+          github.event_name == 'pull_request'
+          && needs.lint.result == 'success' && needs.test.result == 'success' && needs.e2e.result == 'success'
+          && needs.lint.outputs.scope == 'full' && needs.e2e.outputs.scope == 'full'
+          && needs.test.outputs.scope_1 == 'full' && needs.test.outputs.scope_2 == 'full'
+          && needs.test.outputs.scope_3 == 'full'
+        continue-on-error: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: tested-tree-${{ steps.tree.outputs.tree }}
+          path: tested-tree
+          retention-days: 14
+        if: steps.tree.outputs.tree != ''
+        continue-on-error: true
+        timeout-minutes: 2
+      - run: test "$LINT" = success && test "$TEST" = success && test "$E2E" = success
+        env:
+          LINT: ${{ needs.lint.result }}
+          TEST: ${{ needs.test.result }}
+          E2E: ${{ needs.e2e.result }}
 
   # End-to-end UI tests in a real browser (docs/adr/0009-end-to-end-ui-tests.md).
   # The browser comes from the Playwright image, so this job is not part of `make check`.
   e2e:
     runs-on: [self-hosted, linux, x64, docker]
     timeout-minutes: 30
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
     steps:
+      # Depth 2: on a pull request the checkout is a merge commit, and its first parent is needed for the diff.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - id: scope
+        # The script of the base judges the pull request, never its own version (a change could break it).
+        # No script in the base, or any failure: full.
+        run: >-
+          git show HEAD^1:ci/changed_scope.py > "$RUNNER_TEMP/changed_scope.py"
+          && python3 "$RUNNER_TEMP/changed_scope.py"
+          || echo scope=full >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       # Hand the Actions cache to `docker build` in ci/in-container: run steps do not get these variables.
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         with:
@@ -50,3 +194,4 @@ jobs:
               if (process.env[name]) core.exportVariable(name, process.env[name])
             }
       - run: ci/e2e
+        if: steps.scope.outputs.scope != 'docs' && steps.scope.outputs.scope != 'same'

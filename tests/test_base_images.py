@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ci"))
 import check_base_images as c  # noqa: E402
+import pytest
 
 P = ["images.redhat.com/"]
 
@@ -29,6 +30,7 @@ def test_ac1_stage_alias_and_scratch_accepted(tmp_path: Path) -> None:
     assert check(tmp_path, text) == []
 
 
+@pytest.mark.reads_docs
 def test_ac1_repository_dockerfiles_use_approved_bases() -> None:
     prefixes = c.approved_prefixes()
     assert [e for p in c.dockerfiles() for e in c.violations(p, prefixes)] == []
