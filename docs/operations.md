@@ -108,8 +108,8 @@ name everywhere or none.
    `~/.postgresql/root.crt` and the connection fails.
 6. Install. `auth.mode` has no default: choose `oidc` (with `auth.issuer` and
    `auth.audience`) or `open` (no sign-in, for tests only). Give `--timeout
-   15m`: the migration Job may run 600 seconds in each of 3 tries, and Helm
-   waits 5 minutes by default.
+   15m`: the migration Job may run for 600 seconds, and Helm waits 5 minutes
+   by default.
 
    ```sh
    helm upgrade --install cairn deploy/helm/cairn -n cairn --timeout 15m \
@@ -219,8 +219,9 @@ Notes:
    1. The pre-upgrade hook runs the migration Job (`python3 -m cairn.migrate`).
       Each file is one transaction, under one advisory lock, so two runs never
       apply the same file. The Job tries up to 3 times (`backoffLimit: 2`) and
-      stops after 600 seconds. In the worst case that is 30 minutes of
-      tries: give Helm `--timeout 15m` or more.
+      stops after 600 seconds, all tries together. Give Helm `--timeout 15m`.
+      If a migration needs more time, run it by hand (see
+      [Rollback](#rollback), last point).
    2. If the Job fails, Helm stops. The old pods keep running. Files already
       applied stay applied; the failed file leaves nothing.
    3. Else the API and worker Deployments roll out.
@@ -271,10 +272,12 @@ Back up:
 
 Restore, in this order:
 
-1. Scale the API and the worker to 0: `oc scale deployment/cairn deployment/cairn-worker --replicas=0 -n cairn`
-   (use the names of your release).
-2. Make sure the roles exist (see above). Recreate an empty database owned by
-   the login role: `drop database cairn; create database cairn owner cairn;`.
+1. Scale the API and the worker to 0: `oc scale deployment/cairn-api deployment/cairn-worker --replicas=0 -n cairn`
+   (`<release>-api` and `<release>-worker`). Wait until their pods are gone.
+2. Make sure the roles exist (see above). Keep the old database under
+   another name, and create an empty one owned by the login role:
+   `alter database cairn rename to cairn_before_restore; create database cairn owner cairn;`.
+   Drop the old one only when step 7 is fine.
 3. Restore the dump into it.
 4. Deploy the image of the version that made the backup (or a newer one: its
    migration Job brings the schema forward). Keep the worker at 0 for now:

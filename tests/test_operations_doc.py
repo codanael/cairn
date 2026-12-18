@@ -237,3 +237,14 @@ def test_the_retention_statements_of_the_guide_run_and_change_the_retention(migr
     assert days is not None and days[0]["days"] == 60
     assert hours is not None and hours[0]["hours"] == 48
     assert event is not None and event[0] == 60
+
+
+def test_the_guide_names_the_real_deployments_and_time_limit(tmp_path: Path) -> None:
+    """A wrong name leaves pods that write during a restore."""
+    objects = render("cairn", CAIRN_MINIMAL, tmp_path)
+    by_kind = {(o["kind"], o["metadata"]["name"]): o for o in objects}
+    named = set(re.findall(r"deployment/([a-z-]+)", DOC))
+    real = {name.replace("rel-", "cairn-", 1) for kind, name in by_kind if kind == "Deployment"}
+    assert named == real, f"docs/operations.md must scale every deployment of the chart: {sorted(real)}"
+    limit = next(o["spec"]["activeDeadlineSeconds"] for (kind, _), o in by_kind.items() if kind == "Job")
+    assert f"after {limit} seconds, all tries together" in DOC, f"the migration Job stops after {limit} seconds"
