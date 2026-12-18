@@ -130,19 +130,26 @@ users, 60 s.
 | Thinking time | Good requests per second | Errors | CVE list p50 / p95 ms | CVE page p50 / p95 ms | PostgreSQL CPU |
 |---|---:|---:|---|---|---|
 | 10 s | 107.5 | 0 | 285 / 328 | 12 / 20 | 0.2 to 4.8 cores |
-| 30 s | 8.2 | 1,419, all 503 | 198 / 57,802 | 14 / 35 | 0.7 to 10 cores |
+| 30 s, old statistics | 8.2 | 1,419, all 503 | 198 / 57,802 | 14 / 35 | 0.7 to 10 cores |
+| 30 s, after `analyze` | 32.2 | 0 | 240 / 255 | 9 / 28 | not sampled |
 
 In the 10 s run, the CVE list costs 285 ms of database time and each of
 the 300 people opens it every 10 s or so. One replica handled it, using up
 to 29% of one core.
 
-The 30 s run was the first run after the data was loaded. It fell apart:
-the pool was full of CVE list queries (PostgreSQL used about 10 cores),
-the requests behind them got 503, and the CVE list took up to 57 s. The 10 s
-run right after it did not. I did not find the reason (a cold cache is the
-likely one, not shown). **Do not read the 30 s row as "calmer is slower".**
-Read it as: when 300 people open the CVE list together on a cold database,
-one replica and a pool of 10 can fail. The CVE list is the route to tune.
+**The failed run had old table statistics.** It started right after the data
+was loaded, before PostgreSQL had counted the new rows, and some queries of
+the CVE list took up to 57 s. They filled the pool, and the requests behind
+them got 503. Measured on fresh databases with autovacuum off, 300 users,
+25 s, thinking time 30 s:
+
+- without `analyze` after the load: 386 errors, CVE list p95 53 s;
+- with `analyze` after the load, before the first request: 0 errors, CVE list
+  p95 255 ms (the row above).
+
+Autovacuum refreshes the statistics by itself, but only some time after a
+large change. So after a restore or the first import of a CVE feed, run
+`analyze;` before people use Cairn. Cairn does not do it by itself today.
 
 ## What follows (estimates)
 
@@ -163,8 +170,7 @@ the real estate and the real database host.
 - **Worker.** Not measured: the runs did not run jobs. Keep the chart's
   default (1 replica) and watch it.
 - **Database CPU.** 0.25 to 0.75 core for the daily mix. Up to 5 to 10 cores
-  for a short time when many people open the CVE list with 200,000
-  exposures. Plan 4 cores, or tune the CVE list first.
+  for a short time in the CVE runs with 200,000 exposures. Plan 4 cores.
 - **Database memory.** The memory of the PostgreSQL processes reached 1.1 GB
   in the stress run and 2.2 GB with the CVE data (shared memory counted
   twice, so it is less). Plan 4 GiB for the server, and `shared_buffers` of
@@ -189,15 +195,14 @@ the real estate and the real database host.
 - The worker, the sync jobs and the feed imports running during the load.
 - Attachments or years of history.
 - More than one API replica.
-- Why the first CVE run (30 s) failed while the second did not.
 
 ## The restore test
 
 `tests/test_restore.py` fills a database (with an attachment and history),
 takes a dump with `pg_dump` (custom format) and restores it with
 `pg_restore` into a second, fresh cluster. Order matters, as in
-[deploy/README.md](../deploy/README.md): create the role `cairn_scoped` and
-its grant first, then restore. The test does the same.
+[operations.md](operations.md#backup-and-restore): create the role
+`cairn_scoped` and its grant first, then restore. The test does the same.
 
 It then compares source and restored database: schemas, tables, columns
 (including the generated column `ci_history.org_id`), row-level security

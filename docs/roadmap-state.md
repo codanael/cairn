@@ -6,15 +6,15 @@ The full plan is in [roadmap.md](roadmap.md). Last update: 2026-12-18. `(?)` mea
 
 ## Current phase
 
-Phase 7 - collaboration and notifications. Steps 1 to 10 and 14 are on `main`. The plan of steps 11 to 15 is in
+Phase 7 - collaboration and notifications. Steps 1 to 10, 13 and 14 are on `main`. The plan of steps 11 to 15 is in
 [phase7-steps-11-15.md](design/phase7-steps-11-15.md).
 
 Phases 4 and 5 are marked done in `docs/roadmap.md`. The items of phases 0 to 3, 6 and 8 look done too (?).
 
 ## Steps
 
-Order of the next steps: p7s13, p7s11, p7s12, p7s15. Step 13 goes first because the first on-premises
-installation is expected by March 2027.
+Order of the next steps: p7s11, p7s12, p7s15. The first on-premises installation is expected by March 2027: see
+"Before the first installation".
 
 | Step | Status | Branch / PR | Notes |
 |------|--------|-------------|-------|
@@ -33,17 +33,31 @@ installation is expected by March 2027.
 | p7s10 | done | #225 | alerts before a date, migration 0088 |
 | p7s11 | open | | French: set-up, shell, glossary |
 | p7s12 | open | | French: all pages; needs the glossary approved by the owner |
-| p7s13 | in progress | `feat/p7s13-operator-guide`, `feat/p7s13-restore-load` | two parts: operator guide; restore and load tests. The company Keycloak waits for the owner's answers |
+| p7s13 | done | #229, #230, `feat/p7s13-restore-load` | existing Keycloak as settings; operator guide; restore and load tests |
 | p7s14 | done | #228 | metrics, alerts, NetworkPolicy (off by default, not tried on a real cluster); Helm is in the check image (#227) |
 | p7s15 | open | | user guide in English and French |
 | Connector lab | done | #205 | outside phase 7; three follow-up tasks are open in the openspec change `add-connector-lab` |
 
 ## Open decisions
 
-- Company Keycloak (before p7s13): address, realm, groups, certificate authority.
 - How the 50 to 300 people split between personas.
 - Issue #12: may product owners only edit the applications they own? (roadmap 2.4)
 - Issue #9: the protected paths (`needs-human`).
+
+## Before the first installation
+
+Found in step 13, not planned in a step yet:
+
+- Try an install, an upgrade, a restore and the network policy on a real cluster, and sign-in with the company
+  Keycloak. All of it is tested only in parts, or with fake tools.
+- Cairn does not run `analyze` after a large CVE import: the CVE list can fail until autovacuum has run
+  ([sizing.md](sizing.md)).
+- `GET /reports/single-points-of-failure` takes 8 s and holds a database connection: 10 calls at once block the API.
+  No screen uses it. The cause is probably a bad row estimate in `cmdb.ha_eval`.
+- `/impact` of a whole datacenter takes over 1 s, and the item page calls it.
+- Retention changes only in SQL, and several settings have no chart value ([operations.md](operations.md)).
+- Older settings of the OpenShift deploy script reach Helm without a character check.
+- `make check` runs neither ruff nor mypy on `scripts/`: the owner decides, it needs a change of the `Makefile`.
 
 ## Known problems
 
