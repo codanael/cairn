@@ -4,10 +4,9 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Decision, ExposedItem, Feed, FeedDate, FeedRange, FeedStatement, RankedVulnerability, Trend, UnknownVulnerability, VulnerabilityDetail, VulnerabilityPage } from './api';
-import { utcText } from './feed-line';
 import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
-import { FeedLine } from './feed-line';
+import { FeedLine, utcText } from './feed-line';
 import { FeedsApi } from './feeds-api';
 import { OrgScope, scopedFilterChoices } from './org-scope';
 import { profilesOf } from './profile';
@@ -133,7 +132,6 @@ export function contactText(e: ExposedItem): string {
   return e.contact ? `${e.contact.name} (${e.contact.role_label})` : '';
 }
 
-/** "OSV, Maven: data of 2026-12-10; ...". */
 /** Under "no feed knows this vulnerability": when each feed that is on last imported. Null when the answer has no feeds. */
 export function freshnessText(body: unknown): string | null {
   const feeds = (body as Partial<UnknownVulnerability> | null)?.feeds;
@@ -143,6 +141,7 @@ export function freshnessText(body: unknown): string | null {
   return `Vulnerability data: ${parts.join('; ')}. A new vulnerability may not be in the data yet; check the number too.`;
 }
 
+/** "OSV, Maven: data of 2026-12-10; ...". */
 export function feedDates(feeds: FeedDate[]): string {
   return feeds.map((f) => `${f.label}: ${f.data_date ? `data of ${f.data_date.slice(0, 10)}` : 'no data yet'}`).join('; ');
 }
