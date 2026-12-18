@@ -388,3 +388,95 @@ def test_the_readme_tells_the_owner_how_to_read_the_passwords() -> None:
     assert "CAIRN_SIGN_IN" in readme
     # The first deploy (Keycloak's first start) may come close to the workflow's timeout; only the owner raises it.
     assert "timeout-minutes: 30" in readme and "first deploy" in readme
+
+
+# --- Network policy: what each pod may reach, read from the rendered chart ------------------------------------------
+
+
+def peer(address: str) -> list[dict[str, Any]]:
+    return [{"ipBlock": {"cidr": f"{address}/32"}}]
+
+
+POLICY_ON: dict[str, Any] = {
+    "enabled": True,
+    "ingress": {"from": peer("router")},
+    "egress": {
+        "dns": {"to": peer("dns")},
+        "database": {"to": peer("database"), "port": 5433},
+        "otlp": {"to": peer("otlp")},
+        "oidc": {"to": peer("oidc")},
+        "smtp": {"to": peer("smtp")},
+        "webhooks": {"to": peer("webhooks")},
+        "sources": {"to": peer("sources"), "ports": [636]},
+    },
+}
+EVERY_POD = {("dns", 53), ("dns", 5353), ("database", 5433)}
+
+
+def selects(selector: dict[str, Any], labels: dict[str, str]) -> bool:
+    expressions = selector.get("matchExpressions", [])
+    assert all(e["operator"] == "In" for e in expressions), "teach this test the new operator"
+    return all(labels.get(k) == v for k, v in selector.get("matchLabels", {}).items()) and all(
+        labels.get(e["key"]) in e["values"] for e in expressions
+    )
+
+
+def allowed(objects: list[dict[str, Any]], way: str) -> dict[str, set[tuple[str, int]] | None]:
+    """Per kind of pod, the (peer, port) pairs open in one direction; None when no policy closes that direction."""
+    side = "to" if way == "Egress" else "from"
+    result: dict[str, set[tuple[str, int]] | None] = {}
+    for workload in (o for o in objects if o["kind"] in ("Deployment", "Job")):
+        labels = workload["spec"]["template"]["metadata"]["labels"]
+        specs = [o["spec"] for o in objects if o["kind"] == "NetworkPolicy"]
+        mine = [s for s in specs if way in s["policyTypes"] and selects(s["podSelector"], labels)]
+        rules = [rule for s in mine for rule in s.get(way.lower()) or []]
+        assert all(rule.get(side) and rule.get("ports") for rule in rules), "a rule without peers or ports opens all"
+        result[labels["app.kubernetes.io/name"]] = (
+            {(p["ipBlock"]["cidr"].removesuffix("/32"), q["port"]) for r in rules for p in r[side] for q in r["ports"]}
+            if mine
+            else None
+        )
+    return result
+
+
+def test_the_network_policy_is_off_by_default(tmp_path: Path) -> None:
+    assert "NetworkPolicy" not in kinds(render("cairn", CAIRN_FULL, tmp_path))
+
+
+def test_the_network_policy_opens_to_each_pod_only_what_it_needs(tmp_path: Path) -> None:
+    objects = render("cairn", {**CAIRN_FULL, "networkPolicy": POLICY_ON}, tmp_path)
+    every = EVERY_POD | {("otlp", 4318)}
+    assert allowed(objects, "Egress") == {
+        "cairn-api": every | {("oidc", 443)},
+        "cairn-worker": every | {("smtp", 587), ("webhooks", 443), ("sources", 636)},
+        "cairn-migrate": every,
+        "cairn-demo-data": every,
+    }
+    assert allowed(objects, "Ingress") == {
+        "cairn-api": {("router", 8080)},
+        "cairn-worker": set(),
+        "cairn-migrate": set(),
+        "cairn-demo-data": set(),
+    }
+
+
+def test_the_network_policy_opens_nothing_for_a_feature_that_is_off(tmp_path: Path) -> None:
+    egress = {k: v for k, v in POLICY_ON["egress"].items() if k != "sources"}
+    values = {**CAIRN_MINIMAL, "networkPolicy": {**POLICY_ON, "egress": egress}}
+    reach = allowed(render("cairn", values, tmp_path), "Egress")
+    assert {"cairn-api", "cairn-worker", "cairn-migrate"} <= set(reach)
+    assert all(pairs == EVERY_POD for pairs in reach.values()), reach
+
+
+@pytest.mark.parametrize("missing", ["dns", "database", "otlp", "oidc", "smtp", "webhooks"])
+def test_the_network_policy_stops_the_render_when_a_destination_is_missing(missing: str, tmp_path: Path) -> None:
+    egress = {k: v for k, v in POLICY_ON["egress"].items() if k != missing}
+    values = {**CAIRN_FULL, "networkPolicy": {**POLICY_ON, "egress": egress}}
+    with pytest.raises(AssertionError, match=rf"networkPolicy\.egress\.{missing}\.to is required"):
+        render("cairn", values, tmp_path)
+
+
+def test_the_network_policy_stops_the_render_without_callers(tmp_path: Path) -> None:
+    values = {**CAIRN_FULL, "networkPolicy": {**POLICY_ON, "ingress": {}}}
+    with pytest.raises(AssertionError, match=r"networkPolicy\.ingress\.from is required"):
+        render("cairn", values, tmp_path)
