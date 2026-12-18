@@ -59,7 +59,7 @@ COPY --from=node /usr/lib/node_modules /usr/lib/node_modules
 # PostgreSQL finds its files relative to its binary; the shared libraries it links to are found
 # through LD_LIBRARY_PATH.
 ARG PG_HOME=/opt/pg
-COPY --from=pg /usr/bin/postgres /usr/bin/initdb /usr/bin/pg_ctl /usr/bin/pg_isready /usr/bin/psql ${PG_HOME}/bin/
+COPY --from=pg /usr/bin/postgres /usr/bin/initdb /usr/bin/pg_ctl /usr/bin/pg_isready /usr/bin/psql /usr/bin/pg_dump /usr/bin/pg_restore ${PG_HOME}/bin/
 COPY --from=pg /usr/lib64/pgsql ${PG_HOME}/lib64/pgsql
 COPY --from=pg /usr/share/pgsql ${PG_HOME}/share/pgsql
 COPY --from=pg \

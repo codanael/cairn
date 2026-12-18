@@ -9,7 +9,7 @@ Other guides, not repeated here:
 - [deploy/README.md](../deploy/README.md): the deploy script, webhooks, email,
   network policy, sign-in.
 - [monitoring.md](monitoring.md): metrics and suggested alerts.
-- `docs/sizing.md` (another change): sizing and the restore test.
+- [sizing.md](sizing.md): what 300 people need, and the restore test.
 
 Cairn runs three kinds of process from one image: the API (a Deployment), the
 worker (a Deployment: background jobs and schedules) and the migration Job.
@@ -278,7 +278,10 @@ Restore, in this order:
    another name, and create an empty one owned by the login role:
    `alter database cairn rename to cairn_before_restore; create database cairn owner cairn;`.
    Drop the old one only when step 7 is fine.
-3. Restore the dump into it.
+3. Restore the dump into it, then run `analyze;` in it. A dump does not hold
+   the table statistics by default, and without them the CVE list can take a
+   minute ([sizing.md](sizing.md)). Do the same after the first import of a
+   CVE feed.
 4. Deploy the image of the version that made the backup (or a newer one: its
    migration Job brings the schema forward). Keep the worker at 0 for now:
    `helm upgrade ... --set worker.replicas=0`.
