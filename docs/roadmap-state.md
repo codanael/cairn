@@ -6,7 +6,7 @@ The full plan is in [roadmap.md](roadmap.md). Last update: 2026-12-18. `(?)` mea
 
 ## Current phase
 
-Phase 9 - usability first (owner, 2026-12-18). Nothing is built yet. The plan is in
+Phase 9 - usability first (owner, 2026-12-18). Step p9s1 is in progress. The plan is in
 [phase9-usability.md](design/phase9-usability.md). It comes before the rest of phases 7 and 8.
 
 Phase 7 - steps 1 to 10, 13 and 14 are on `main`. The plan of steps 11 to 15 is in
@@ -16,7 +16,7 @@ Phases 4 and 5 are marked done in `docs/roadmap.md`. The items of phases 0 to 3,
 
 ## Steps
 
-Order of the next steps: p9s1, p9s2, p9s3, then the order in the plan. French (p7s11, p7s12) is proposed after the new
+Order of the next steps: p9s1, p9s2, p9s3, then the order in the plan. French (p7s11, p7s12) waits for the new
 screens, and the user guides (p7s15) are on hold. The first on-premises installation is expected by March 2027: see
 "Before the first installation".
 
@@ -40,15 +40,12 @@ screens, and the user guides (p7s15) are on hold. The first on-premises installa
 | p7s13 | done | #229, #230, #231 | existing Keycloak as settings; operator guide; restore and load tests |
 | p7s14 | done | #228 | metrics, alerts, NetworkPolicy (off by default, not tried on a real cluster); Helm is in the check image (#227) |
 | p7s15 | on hold | | user guide: the product will still change a lot (owner, 2026-12-18) |
-| p9s1 to p9s11 | open | | usability, see [phase9-usability.md](design/phase9-usability.md) |
+| p9s1 | in progress | `feat/p9s1-slow-queries`, `feat/p9s1-duplicates`, `feat/p9s1-cyclonedx` | fixes before the first installation, three parts |
+| p9s2 to p9s15 | open | | usability, see [phase9-usability.md](design/phase9-usability.md) |
 | Connector lab | done | #205 | outside phase 7; three follow-up tasks are open in the openspec change `add-connector-lab` |
 
 ## Open decisions
 
-- Where the credentials of a source live: encrypted in the database, or only in OpenShift.
-- Which of the ideas of the phase 9 plan to build.
-- Is 50,000 items the right goal?
-- Can French wait for the new screens?
 - How many people per persona. Known: most are product owners (owner, 2026-12-18).
 
 ## Before the first installation

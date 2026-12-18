@@ -29,7 +29,7 @@ questions below on 2026-12-18.
 | p7s14 | Monitoring and hardening: list of metrics, suggested alerts with what to do for each, NetworkPolicy in the chart | a chart test, a test that every alert names a metric the code emits | M |
 | p7s15 | User guide, short, per persona, in both languages | a test that both languages have the same pages and that the screens they name exist | M |
 
-**Changed on 2026-12-18:** step 15 is on hold, and steps 11 and 12 are proposed
+**Changed on 2026-12-18:** step 15 is on hold, and steps 11 and 12 come
 after the new screens of [phase 9](phase9-usability.md).
 
 Step 12 needs step 11 and the approved glossary. Step 15 needs the French

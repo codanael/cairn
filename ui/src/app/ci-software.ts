@@ -42,11 +42,15 @@ export function subjectText(list: SoftwareList): string {
   return list.kind === 'packages' ? 'Installed packages' : 'Not named in the file';
 }
 
-/** "6 components, 2 not identified". */
+/** "6 components, 2 not identified, 3 more are external: not part of this software, so not checked". */
 export function componentsText(list: SoftwareList): string {
   const what = list.kind === 'packages' ? 'package' : 'component';
   const total = `${list.item_count} ${what}${list.item_count === 1 ? '' : 's'}`;
-  return list.unidentified_count > 0 ? `${total}, ${list.unidentified_count} not identified` : total;
+  const unidentified = list.unidentified_count > 0 ? `${total}, ${list.unidentified_count} not identified` : total;
+  const n = list.external_count ?? 0;
+  return n > 0
+    ? `${unidentified}, ${n} more ${n === 1 ? 'is' : 'are'} external: not part of this software, so not checked`
+    : unidentified;
 }
 
 /** The message after an upload. */

@@ -8,7 +8,7 @@ import type { UploadSbomData, UploadSbomErrors, UploadSbomResponses } from '../t
 /**
  * Upload Sbom
  *
- * Upload an SBOM of the item (CycloneDX JSON, 1.4 to 1.6). It replaces the list this upload gave the item before;
+ * Upload an SBOM of the item (CycloneDX JSON, 1.4 to 1.7). It replaces the list this upload gave the item before;
  * the same file again changes nothing. Components without a package URL are kept and counted as not identified. You
  * need the right to update the item and write access to its organization.
  */
