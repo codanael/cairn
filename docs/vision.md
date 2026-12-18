@@ -32,7 +32,7 @@ personas mostly read and report. Access rights follow these roles.
 
 ## The estate Cairn describes
 
-- Thousands of assets across 2 datacenters.
+- Tens of thousands of items across 2 datacenters (owner, 2026-12-18).
 - Bare metal, VMware, Hyper-V, Citrix, OpenShift.
 - Windows, RHEL and AIX servers, plus laptops.
 - Databases: SQL Server, Oracle, PostgreSQL.
@@ -106,4 +106,4 @@ personas mostly read and report. Access rights follow these roles.
 These are not decided yet. Agents must not invent answers; ask the owner.
 
 1. How many people use Cairn, per persona? The total is known: 50 to 300
-   (owner, 2026-12-18).
+   (owner, 2026-12-18), and most are product owners.

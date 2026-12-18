@@ -1,0 +1,156 @@
+# Phase 9: usability first
+
+The owner said on 2026-12-18: user experience is the most important point of
+Cairn. A CMDB that is complicated to use is not maintained. Nobody wants to
+inventory their things by hand. So:
+
+1. **What can be automated is automated.**
+2. **What stays manual is easy.**
+3. **A screen shows what its reader needs, and the rest on request.**
+
+This phase comes before the French pages and before more connectors of
+phase 8. A new feature that makes a screen harder to read is not done.
+
+## Decisions of the owner (2026-12-18)
+
+- The fixes found in phase 7 step 13 come before the French pages.
+- Product owners may edit only the applications they own (issue #12).
+- Most users are product owners. Design for them first.
+- The user guides (p7s15) are on hold: the product will still change a lot.
+- Cairn must be usable with tens of thousands of items, in speed and above all
+  in the way people find and read them.
+- Nobody uploads an SBOM by hand on an item. SBOMs come from other tools
+  (Artifactory, Xray, Tanium).
+
+## What the owner saw, and what we found
+
+| Remark | Finding | Step |
+|---|---|---|
+| The settings of a connector are typed as JSON | True: one text field (`ui/src/app/sources.ts`). Each connector already checks its own settings in Python, so a form can come from the same definition | p9s6 |
+| No clean way to give credentials | A source holds only the name of a secret. Somebody must first create it in OpenShift, and the screen cannot say if it exists | p9s6 |
+| Can Cairn use a replicated PostgreSQL? | Several hosts in the address: the driver supports it (`host1,host2` with `target_session_attrs=read-write`), but Cairn never tested it. A read-only endpoint: no, every request uses one address | p9s10 |
+| Duplicates in the lab | Four pairs, all wrong. Three are simulated hosts that share one serial number. One is a real bug: the Kubernetes connector gives the cluster the same identifier as its `kube-system` namespace | p9s1 |
+| Too much on each screen | With sign-in off, as in the lab, an item opens on "All sections": every section on one page | p9s3, p9s4 |
+| What is "All sections" for? | Printing the whole item, and the default page when sign-in is off. Neither needs a tab | p9s4 |
+| Cramped, not aligned, text over text on dashboards | No check looks for it today. It needs a review of every screen at real sizes | p9s3, p9s5 |
+| Names open on hover and are cut too early | A shared table style (`c-truncate`) cuts at a fixed width and unfolds on hover | p9s5 |
+| A loading screen at each change of tab | Each panel of the item page is loaded when its tab opens (`@defer`), so the content goes away and comes back | p9s4 |
+| End of support from a provider | Product models already have the dates, typed by hand | p9s8 |
+| SBOM upload on an item | A form in the Security tab | p9s4 |
+| Redfish scan of an address range, ranges linked to locations | Subnets are items today, but a subnet cannot be linked to a location | p9s9 |
+| Choosing a random date for "item at a date" | A plain date field. The history of changes is already stored | p9s7 |
+| Regular reviews of SQL speed | Tests check the heavy queries on seeds. The large seed has 5,794 items, which is too small | p9s2, then each phase |
+
+## Steps
+
+Each step is one pull request, unless it says otherwise. Screens are shown to
+the owner before they are built (p9s3).
+
+| Step | Holds | Proof | Size |
+|---|---|---|---|
+| p9s1 | Fixes before the first installation: fresh table statistics after a large import, the slow report, the impact of a datacenter, the false duplicate of the Kubernetes cluster, a duplicate report that ignores a serial shared by many hosts | the CVE load test passes right after an import; a plan check per query; the lab shows no false duplicate | M |
+| p9s2 | Scale: a seed of 50,000 items with realistic names, owners and links. A report of the slowest queries on it, with their plans. Fixes of what is too slow | every screen answers in under 1 s at 50,000 items (p95, 300 people); plan checks on the new seed | L |
+| p9s3 | Review of every screen with the 50,000 items: who reads it, which question it answers, what to remove, what to fold. Mock-ups of the main screens for the owner: home, list, item, CVE, dashboard | screenshots before, mock-ups after, the owner's answer | M |
+| p9s4 | The item page: a short first page (what it is, who owns it, what is wrong, what depends on it), no "All sections" tab, a print view instead, tabs that change without a flash, no SBOM form. The API that receives SBOMs stays | browser test: the old content stays until the new one is ready; print test; same start page with sign-in on and off | L |
+| p9s5 | Space and text: one grid, one spacing scale, aligned columns. Long names are cut in the middle (`start…end`), only when the line is full, and never move on hover. The full name shows in a tip and can be copied. Dashboards without overlaps | a browser check on every screen at three widths: no text over text, no text cut while there is room | L |
+| p9s6 | Sources with a form for each connector, built from the settings the connector declares. "Test the connection" before saving, with a clear reason when it fails. Credentials in the same form | browser test: add a vCenter source without writing JSON; a test that no API answer, log or history holds a credential | L |
+| p9s7 | Time line of an item: the days with changes are marked, a click shows the item on that day, arrows go to the change before and after, and the differences are shown | browser test on an item with many changes; plan check | M |
+| p9s8 | End of support dates from an endoflife.date mirror, matched to product models. A date typed by hand wins | test with a sample of the data; the source of each date is on the screen | M |
+| p9s9 | Networks and bare metal, two pull requests. First: a subnet can be linked to one or several locations. Then: a connector that looks for Redfish endpoints in chosen ranges | tests with a simulated Redfish server; a range with two locations never guesses | L |
+| p9s10 | PostgreSQL cluster: several hosts tested with a real switch of the primary. An optional read-only address for lists, reports and dashboards | a test that stops the primary; a test that a person always sees their own change | M |
+| p9s11 | Product owners edit only their own applications (issue #12) | rights tests in the database, for an owner, a member of the owner team and somebody else | M |
+
+**Order:** p9s1, p9s2 and p9s3 first: the fixes, then real data, then the
+review on that data. p9s4 and p9s5 follow the owner's answer on the mock-ups.
+p9s6, p9s7 and p9s11 come next. p9s8, p9s9 and p9s10 do not depend on the
+others.
+
+**After this phase:** the Artifactory and Xray connectors (8.5 and 8.6) come
+first in phase 8, because SBOMs must come from them. Tanium and Qualys are
+named in [vision.md](../vision.md) but have no connector and no step yet.
+
+## Points to know
+
+- **Credentials.** Today Cairn never stores a secret in the database
+  (ADR 0035, ADR 0071). Typing one in a form changes this. It needs a new ADR
+  and the owner's choice, see "Questions".
+- **endoflife.date is a public site, and Cairn makes no call to public cloud
+  services.** So Cairn reads an internal copy, like the mirror of the CVE
+  feeds, or a file. The licence of the data is to be checked.
+- **Redfish without a password.** The owner tested it on HPE: `/redfish/v1`
+  gives the SMBIOS identifier, the iLO version and the host name. Other makers
+  may give less, and the standard does not say that this identifier is the one
+  of the server. Check each maker before using it to match items. Without a
+  match, the result goes to the review queue.
+- **A scan touches the company network.** It only reads the ranges an
+  administrator chose, slowly, on a schedule, and it can be stopped. The
+  network and security teams must know about it.
+- **A range with several locations** gives no location by itself. Cairn asks
+  once, with the possible locations, and remembers the answer.
+- **The read-only copy of PostgreSQL is always a little late.** Somebody who
+  saves a change must see it at once, so the read after a change goes to the
+  primary.
+
+## Regular SQL reviews
+
+At the end of each phase, and before each installation:
+
+1. Load the 50,000 items and the CVE data, then run the load test of
+   [sizing.md](../sizing.md).
+2. List the slowest queries and those that read many more rows than they
+   return, with their plans.
+3. Fix them or write them in [roadmap-state.md](../roadmap-state.md), and add a
+   plan check for each fix.
+
+After the installation, do the same with the statistics of the real database.
+
+## Other ideas to make Cairn easy (proposed, not decided)
+
+Less to type:
+
+1. **"My applications" as the home page of a product owner.** Only what they
+   own, what is wrong with it and what to do next.
+2. **Confirm instead of fill in.** Cairn proposes ("these 4 servers look like
+   yours, they run your application"). The owner says yes or no.
+3. **One question at a time.** A short list "5 things to check", one click
+   each, instead of a long form with empty fields.
+4. **A yearly check in one click.** "Is this still right?" for each
+   application, by email or in the bell, with a "Yes, nothing changed" button.
+   The age of the last check is shown.
+5. **Create an application in three fields:** name, owner, criticality. The
+   rest comes from the sources or later.
+
+Easier to find and read:
+
+6. **One search for everything,** open with a key on any page, that accepts a
+   name, an address, a serial number or a CVE.
+7. **Group the big lists.** Show "web-prod: 48 servers" before 48 lines.
+   Start from the person's own scope, not from 50,000 items.
+8. **Say where a value comes from only when it matters:** when two sources do
+   not agree, or when somebody must decide.
+9. **Hide what is empty.** An empty section takes no room.
+
+Less to maintain:
+
+10. **Do not ask a person for what a source already gives.** The field is
+    shown as "comes from vCenter" and is not editable by mistake.
+11. **Clean up alone.** An item no source has seen for some time is proposed
+    for retirement in one batch, not one by one.
+12. **Measure the effort.** Count the clicks and the time of the five most
+    common tasks in the browser tests. A change that makes one longer fails.
+
+Recommended first: 1, 2, 4 and 12. They serve product owners, who are most of
+the users, and they keep the data true with little work.
+
+## Questions for the owner
+
+1. **Where do the credentials of a source live?** Proposed: typed in the form
+   and stored encrypted in the database, with the key in an OpenShift Secret.
+   Nobody can read them back. The secrets by name stay possible. The other way:
+   the form only offers the secrets that OpenShift already holds. It is safer
+   but needs an administrator of the cluster each time. If the company has a
+   vault, Cairn could read it.
+2. **Which of the twelve ideas do you want?**
+3. **Are 50,000 items the right goal?**
+4. **Can French wait until the new screens are ready?** Proposed: yes, else
+   the same pages are translated twice.
