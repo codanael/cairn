@@ -3,7 +3,6 @@ import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { FilterField, Metamodel, MyOrganizations, QueryCheck, SavedQuery, SavedQueryIn, SavedQueryList, SavedQueryPatch, SearchPage, SearchQuery } from './api';
 import { ApiError, Change } from './api.service';
-import { MySearches } from './my-searches';
 import { SavedQueriesApi } from './saved-queries-api';
 import { SearchApi } from './search-api';
 import { toAddress } from './search-query';
@@ -153,29 +152,5 @@ describe('"Edit the filter" of a saved search, back on the search screen', () =>
   it('offers no update without a saved search in the address', async () => {
     const { el } = await open(new FakeSaved());
     expect([...el.querySelectorAll('button')].some((b) => b.textContent?.includes('into the saved search'))).toBe(false);
-  });
-});
-
-describe('"My searches" under the search box of the item list', () => {
-  it('lists the starred searches as links, and a link to all of them when there are more', async () => {
-    const saved = new FakeSaved();
-    saved.favourites = [{ code: 'linux', name: 'Linux servers' } as SavedQuery];
-    TestBed.configureTestingModule({ providers: [...providers(new Api()), { provide: SavedQueriesApi, useValue: saved }] });
-    const fixture = TestBed.createComponent(MySearches);
-    await settled(fixture);
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('h2')?.textContent).toBe('My searches');
-    const links = [...el.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
-    expect(links).toEqual([
-      ['Linux servers', '/saved-searches/linux'],
-      ['All saved searches', '/saved-searches'],
-    ]);
-  });
-
-  it('shows nothing without a star', async () => {
-    TestBed.configureTestingModule({ providers: [...providers(new Api()), { provide: SavedQueriesApi, useValue: new FakeSaved() }] });
-    const fixture = TestBed.createComponent(MySearches);
-    await settled(fixture);
-    expect((fixture.nativeElement as HTMLElement).textContent?.trim()).toBe('');
   });
 });

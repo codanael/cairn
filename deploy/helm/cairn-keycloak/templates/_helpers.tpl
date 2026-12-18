@@ -12,6 +12,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "kc.demoUsers" -}}
 demo-admin: admin
 demo-po: product-owner
+demo-ops: operator
 demo-risk: risk-manager
 demo-rssi: rssi
 demo-it: it-manager

@@ -404,7 +404,7 @@ async def add_favourite(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> Favourite:
-    """Star a saved search (yours or one shared with you): it shows under "My searches"."""
+    """Star a saved search (yours or one shared with you): it shows under "Starred searches" on Home."""
     return await _favourite(request, code, True, (x_actor, x_reason, x_ticket, x_origin))
 
 
@@ -1318,8 +1318,8 @@ async def add_dashboard_favourite(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> DashboardFavourite:
-    """Star a dashboard (yours or one shared with you): it shows first in the list, and under "My dashboards" on the
-    list of items."""
+    """Star a dashboard (yours or one shared with you): it shows first in the list, and under "Starred dashboards" on
+    Home."""
     return await _dashboard_star(request, code, True, (x_actor, x_reason, x_ticket, x_origin))
 
 

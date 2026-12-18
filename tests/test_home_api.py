@@ -220,7 +220,7 @@ def test_attention_gives_the_counts_and_the_items_that_need_the_owner(estate: Se
 
 def test_attention_sorts_by_criticality_and_follows_changes(estate: Setup, key: TestKey) -> None:
     e = estate.e
-    alma = token(key, "alma", "product-owner")
+    alma = token(key, "alma", "product-owner", "operator")  # she changes a server too (ADR 0066)
 
     async def scenario(api: Api) -> None:
         # alpha-srv becomes critical: it comes first; a limit of 1 gives it alone, with the total.
@@ -344,7 +344,7 @@ def test_a_decision_in_force_and_a_retired_item_need_no_action(estate: Setup, ke
     """A risk accepted until a date takes away the reason of the CVE (the item still counts as vulnerable); a retired
     item leaves the counts and "Needs your action", and its retirement shows in the recent changes."""
     e = estate.e
-    alma = token(key, "alma", "product-owner")
+    alma = token(key, "alma", "product-owner", "operator")  # she changes a server too (ADR 0066)
     _sql(
         estate.url,
         """
@@ -379,7 +379,7 @@ def test_a_server_with_no_support_team_needs_no_action(estate: Setup, key: TestK
     on every server or disk they would fill the list (review of U7). A server with only an owner is one of the
     caller's items, and needs no action."""
     e = estate.e
-    alma = token(key, "alma", "product-owner")
+    alma = token(key, "alma", "product-owner", "operator")  # she changes a server too (ADR 0066)
 
     async def scenario(api: Api) -> None:
         srv = {"class": "server", "name": "alpha-srv2", "organization_id": e.retail, "lifecycle": "active", "attrs": {}}

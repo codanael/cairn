@@ -69,7 +69,7 @@ RecordType = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,62}$", description
 SourceKind = Literal["file", "push", "connector"]
 Connector = Literal["ldap", "vcenter", "openshift"]
 # Never `admin`: a run writes as a normal client, under the class rights and the write scope.
-Role = Literal["importer", "product-owner", "risk-manager", "rssi", "it-manager"]
+Role = Literal["importer", "product-owner", "operator", "risk-manager", "rssi", "it-manager"]
 OnMissing = Literal["nothing", "mark", "retire", "delete"]
 RunState = Literal["open", "loaded", "matching", "planned", "applying", "done", "held", "failed", "cancelled"]
 RunMode = Literal["auto", "review"]

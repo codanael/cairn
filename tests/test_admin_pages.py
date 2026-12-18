@@ -34,8 +34,6 @@ from test_jobs import Api, as_list, enqueue
 database = test_cmdb.database  # a fresh database with every migration, for each test
 key = test_api_log.key
 
-NOW = datetime.now(UTC)
-
 
 def _plan(url: str, statement: bytes, params: dict[str, object]) -> str:
     """The plan of `statement` as text, with sequential scans off: on a few rows the planner reads the table."""
@@ -49,17 +47,20 @@ def _plan(url: str, statement: bytes, params: dict[str, object]) -> str:
 
 
 def test_attention_lists_the_failed_and_late_jobs_newest_first(database: str) -> None:
-    done = enqueue(database, "noop", state="done", finished_at=NOW, result=Jsonb({}))
+    # Read the time in the test, not when the module loads: in a long run an old now made the "alive" job
+    # look late (its heartbeat seemed minutes old), a failure seen in the full suite.
+    now = datetime.now(UTC)
+    done = enqueue(database, "noop", state="done", finished_at=now, result=Jsonb({}))
     failed = enqueue(database, "test.boom", state="failed", attempts=3, error="ValueError: boom")
-    late = enqueue(database, "noop", run_after=NOW - timedelta(minutes=30))
-    waiting = enqueue(database, "noop", run_after=NOW + timedelta(minutes=5))
+    late = enqueue(database, "noop", run_after=now - timedelta(minutes=30))
+    waiting = enqueue(database, "noop", run_after=now + timedelta(minutes=5))
     stuck = enqueue(
-        database, "noop", state="running", attempts=1, locked_by="w1", started_at=NOW - timedelta(minutes=20),
-        heartbeat_at=NOW - timedelta(minutes=10),
+        database, "noop", state="running", attempts=1, locked_by="w1", started_at=now - timedelta(minutes=20),
+        heartbeat_at=now - timedelta(minutes=10),
     )  # fmt: skip
     alive = enqueue(
-        database, "noop", state="running", attempts=1, locked_by="w2", started_at=NOW - timedelta(minutes=20),
-        heartbeat_at=NOW,
+        database, "noop", state="running", attempts=1, locked_by="w2", started_at=now - timedelta(minutes=20),
+        heartbeat_at=now,
     )  # fmt: skip
 
     async def scenario(api: Api) -> None:
@@ -79,26 +80,29 @@ def test_attention_lists_the_failed_and_late_jobs_newest_first(database: str) ->
 def test_attention_leaves_out_old_and_fixed_failures(database: str) -> None:
     """The clean-up deletes only done jobs, so failed jobs stay: "Failed or late" shows a failure for 7 days, and not
     once a later run of the same schedule is done (review of U17)."""
+    # Read the time in the test, not when the module loads: in a long run an old now made the "alive" job
+    # look late (its heartbeat seemed minutes old), a failure seen in the full suite.
+    now = datetime.now(UTC)
     schedule = "cleanup_old_jobs"  # a built-in schedule
     old = enqueue(
-        database, "test.boom", state="failed", attempts=3, error="old", created_at=NOW - timedelta(days=8, hours=1),
-        finished_at=NOW - timedelta(days=8),
+        database, "test.boom", state="failed", attempts=3, error="old", created_at=now - timedelta(days=8, hours=1),
+        finished_at=now - timedelta(days=8),
     )  # fmt: skip
     fixed = enqueue(
         database, "cleanup_old_jobs", schedule_name=schedule, state="failed", attempts=3, error="fixed",
-        created_at=NOW - timedelta(hours=3), finished_at=NOW - timedelta(hours=3),
+        created_at=now - timedelta(hours=3), finished_at=now - timedelta(hours=3),
     )  # fmt: skip
     enqueue(
         database, "cleanup_old_jobs", schedule_name=schedule, state="done", result=Jsonb({}),
-        created_at=NOW - timedelta(hours=2), finished_at=NOW - timedelta(hours=2),
+        created_at=now - timedelta(hours=2), finished_at=now - timedelta(hours=2),
     )  # fmt: skip
     recent = enqueue(
         database, "cleanup_old_jobs", schedule_name=schedule, state="failed", attempts=3, error="recent",
-        created_at=NOW - timedelta(hours=1), finished_at=NOW - timedelta(hours=1),
+        created_at=now - timedelta(hours=1), finished_at=now - timedelta(hours=1),
     )  # fmt: skip
     alone = enqueue(
-        database, "test.boom", state="failed", attempts=3, error="alone", created_at=NOW - timedelta(days=6),
-        finished_at=NOW - timedelta(days=6),
+        database, "test.boom", state="failed", attempts=3, error="alone", created_at=now - timedelta(days=6),
+        finished_at=now - timedelta(days=6),
     )  # fmt: skip
 
     async def scenario(api: Api) -> None:

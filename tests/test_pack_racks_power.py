@@ -295,7 +295,7 @@ def test_ac7_a_scoped_caller_cannot_take_or_cut_off_the_units_of_a_hidden_item(d
     e = build(database)
     key = TestKey.make("racks-key-1")
     admin = token(key, "ada", "admin")
-    alma = token(key, "alma", "product-owner")
+    alma = token(key, "alma", "operator")  # racks are infrastructure (ADR 0066)
 
     async def scenario(api: Api) -> None:
         async def made(name: str, cls: str, org: str, attrs: dict[str, object], who: str) -> str:

@@ -244,7 +244,8 @@ def test_ac1_the_rights_per_class_still_apply_inside_the_scope(database: str, ke
     e = build(database)
 
     async def scenario(api: Api) -> None:
-        tom = token(key, "tom", "product-owner")
+        # An importer: changes servers but may not delete them (product owners no longer write servers, ADR 0066).
+        tom = token(key, "tom", "importer")
         refused(
             await api("DELETE", f"/cis/{e.it_server}", token=tom),
             "your roles do not allow deleting items of class Server",
@@ -306,7 +307,7 @@ def test_ac2_a_grant_covers_the_subtree(database: str, key: TestKey) -> None:
 
 def test_ac2_a_team_grant_applies_to_its_members(database: str, key: TestKey) -> None:
     e = build(database)
-    tom = token(key, "tom", "product-owner")
+    tom = token(key, "tom", "operator")  # writes servers (ADR 0066)
 
     async def scenario(api: Api) -> None:
         assert ok(await api("PATCH", f"/cis/{e.it_server}", token=tom, body={"name": "srv-it-2"}))

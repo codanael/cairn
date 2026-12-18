@@ -746,7 +746,7 @@ def test_ac7_a_signed_in_change_records_the_token_user_not_the_declared_one(data
             "POST",
             "/cis",
             token=token,
-            body={"class": "server", "name": "web01", "lifecycle": "active"},
+            body={"class": "application", "name": "web01", "lifecycle": "active"},  # product owner (ADR 0066)
             headers={"X-Actor": "mallory", "X-Change-Reason": "racked", "X-Cairn-Origin": "ui"},
         )
         assert created.status == 201, created.body
@@ -757,7 +757,7 @@ def test_ac7_a_signed_in_change_records_the_token_user_not_the_declared_one(data
         assert change["actor"] == "ana" and change["actor_subject"] == "5f0c2d1e-ana"
         assert change["origin"] == "ui" and change["reason"] == "racked"
         assert (await api("PATCH", f"/cis/{ci}", token=token, body={"name": "web02"})).status == 200
-        imported = await api("POST", "/imports/cis?apply=true", token=token, body="class,name\nserver,web03\n")
+        imported = await api("POST", "/imports/cis?apply=true", token=token, body="class,name\napplication,web03\n")
         assert imported.status == 200, imported.body
         bad = await api(
             "POST", "/cis", token=token, body={"class": "server", "name": "x"}, headers={"X-Cairn-Origin": "job"}
@@ -798,7 +798,7 @@ def test_ac7_a_person_without_a_username_is_the_actor_by_subject_not_by_the_ui_c
     token = mint(key, claims(sub="5f0c2d1e-zoe", preferred_username=None, azp="cairn-ui"))
 
     async def scenario(api: Api) -> None:
-        reply = await api("POST", "/cis", token=token, body={"class": "server", "name": "web01"})
+        reply = await api("POST", "/cis", token=token, body={"class": "application", "name": "web01"})
         assert reply.status == 201, reply.body
 
     run(oidc(database), scenario, FakeIssuer([key]))

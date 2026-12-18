@@ -2,9 +2,9 @@
 
 Plan: docs/e2e-ui-test-plan.md. Same harness as tests/test_e2e_ui.py (sign-in off, the demo estate); the
 module-scoped fixtures give this file its own database. A person runs a search, saves it with "Save this search",
-opens it from the link, stars it, finds it under "My searches" on the item list, downloads its file, renames and
-deletes it. A search that names an attribute that is gone shows "Needs a fix" in the list and says what is wrong on
-its page. `ci/e2e` runs this file.
+opens it from the link, stars it, finds it under "Starred searches" on Home (the item list has no block "My searches"
+since UX plan U19), downloads its file, renames and deletes it. A search that names an attribute that is gone shows
+"Needs a fix" in the list and says what is wrong on its page. `ci/e2e` runs this file.
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
@@ -90,11 +90,20 @@ def test_e2e_save_a_search_star_it_find_it_on_the_list_export_rename_and_delete_
     rows = list(csv.reader(io.StringIO(saved.read_bytes().decode("utf-8")[1:], newline="")))
     assert rows[0] == ["name", "class"] and [r[0] for r in rows[1:]] == servers
 
-    # A star puts it under "My searches" on the item list, which loads it after the list.
+    # A star puts it under "Starred searches" on Home. (Changed for UX plan U19: the item list no longer has the
+    # block "My searches"; the saved searches are in its view picker.)
     page.get_by_role("button", name="Star this search").click()
     expect(page.get_by_role("button", name="Remove the star")).to_have_attribute("aria-pressed", "true")
     page.goto("/ui/")
-    mine = page.get_by_role("navigation", name="My searches")
+    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    expect(page.locator("main .c-loading")).to_have_count(0)
+    expect(page.get_by_role("navigation", name="My searches")).to_have_count(0)
+    page.goto("/ui/home")
+    mine = (
+        page.get_by_role("main")
+        .locator("section")
+        .filter(has=page.get_by_role("heading", level=2, name="Starred searches"))
+    )
     expect(mine.get_by_role("link", name="Servers by name")).to_be_visible()
     mine.get_by_role("link", name="Servers by name").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Servers by name")

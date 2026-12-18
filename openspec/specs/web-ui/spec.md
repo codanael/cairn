@@ -211,7 +211,7 @@ them to ask a Cairn administrator, with no navigation, and "Sign out".
 ### Requirement: Writes by role
 
 With sign-in on, the change forms SHALL NOT ask for a name (the API takes it from the token). Users without
-`admin`, `importer` or `product-owner` SHALL NOT see the write actions (new item, CSV import, edit, delete, add or
+`admin`, `importer`, `product-owner` or `operator` SHALL NOT see the write actions (new item, CSV import, edit, delete, add or
 remove a relationship, run or turn a schedule on or off), and the write pages SHALL send them to the list. With
 sign-in off, everything SHALL stay as before.
 
@@ -1049,17 +1049,18 @@ the filter", a star, "Save a copy" for a search of someone else, and the
 settings and delete for its owner. For its owner (or an administrator),
 "Edit the filter" SHALL open the search screen with the search named in
 the address, and the search screen SHALL offer to save the filter into
-that search, so its code and the address of its export stay the same. The item list SHALL show the starred
-searches under its search box ("My searches"), loaded after the list. The
+that search, so its code and the address of its export stay the same. Home SHALL show the starred
+searches ("Starred searches"); the item list SHALL NOT show them under its
+search box (its view picker lists the saved searches). The
 new pages SHALL load on first use and the first download SHALL stay under
 about 450 kB.
 
 #### Scenario: AC8 save, star, find, export, rename and delete
 
 - **WHEN** a person runs a search, saves it, opens it, downloads its file,
-  stars it, opens the item list, then renames and deletes the search
-- **THEN** the file holds the items of the search in its order, "My
-  searches" links to it, the new name shows, and the search and its star
+  stars it, opens Home, then renames and deletes the search
+- **THEN** the file holds the items of the search in its order, "Starred
+  searches" on Home links to it, the item list has no "My searches", the new name shows, and the search and its star
   are gone
 
 #### Scenario: AC9 needs a fix
@@ -1154,7 +1155,8 @@ search screen; groups SHALL take a field that groups, the number of groups,
 and a line for a date. "Show the numbers" SHALL show the numbers of the
 widgets before a save. A save that the server refuses SHALL show its words.
 The list and a dashboard SHALL offer a star; the starred dashboards SHALL
-show under "My dashboards" on the item list. The editor SHALL load on first
+show under "Starred dashboards" on Home, and the item list SHALL NOT show
+them. The editor SHALL load on first
 use and the first download SHALL stay under about 450 kB.
 
 #### Scenario: AC6 make, change and delete a dashboard
@@ -1163,7 +1165,7 @@ use and the first download SHALL stay under about 450 kB.
   organization, moves a widget up, shows the numbers, saves, stars it,
   removes a widget and deletes it
 - **THEN** the numbers before and after the save match the estate, the
-  order is kept, the dashboard shows under "My dashboards", and it is gone
+  order is kept, the dashboard shows under "Starred dashboards" on Home, and it is gone
   after the delete
 
 #### Scenario: AC7 save a copy
@@ -1875,8 +1877,8 @@ colour. `ui/src/styles.css` SHALL be under 24 kB.
 ### Requirement: The navigation follows the profile of the person
 
 The UI SHALL derive profiles from the roles of the person who signed in
-(`product-owner`: Editor; `rssi`, `risk-manager`: Security; `it-manager`:
-Reader; `importer`: Data care; `admin`: Administrator) and show in the side
+(`product-owner`, `operator`: Editor; `rssi`, `risk-manager`: Security;
+`it-manager`: Reader; `importer`: Data care; `admin`: Administrator) and show in the side
 navigation only the links of these profiles, in the groups and order of
 the full navigation, among the links the person may see. With sign-in off,
 or with no known role, the profile SHALL be "Everything": every link, as
@@ -2870,3 +2872,15 @@ the panel of the scope, outside the first download.
 
 - **WHEN** one value of three is ticked
 - **THEN** "All …" is half ticked, and ticking it ticks the three
+
+### Requirement: An operator signs in as an Editor
+
+A person with the role `operator` SHALL get the Editor profile: Home with the Editor blocks first and the links of
+the Editor navigation. The item page SHALL offer "Edit" and "Delete" on an infrastructure item, and SHALL NOT offer
+them on an application.
+
+#### Scenario: AC1 an operator edits a server, not an application
+
+- **WHEN** a person with only the role `operator` signs in, opens a server and an application
+- **THEN** they land on Home with "Needs your action", the navigation is the one of a product owner, they rename
+  the server, and the application has no "Edit" link and no "Delete"

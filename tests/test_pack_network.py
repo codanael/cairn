@@ -353,7 +353,7 @@ def test_ac10_a_scoped_caller_may_only_make_a_network_larger(database: str) -> N
     e = build(database)
     key = TestKey.make("network-key-2")
     admin = token(key, "ada", "admin")
-    alma = token(key, "alma", "product-owner")
+    alma = token(key, "alma", "operator")  # networks are infrastructure (ADR 0066)
 
     async def scenario(api: Api) -> None:
         async def made(name: str, cls: str, org: str, attrs: dict[str, object]) -> str:

@@ -152,8 +152,8 @@ All passwords and secrets are made at the first deploy, kept in OpenShift
 Secrets, and never printed. Read them with `oc` (logged in, in the project):
 
 ```sh
-# Demo users, one per role: demo-admin, demo-po (product-owner), demo-risk (risk-manager),
-# demo-rssi, demo-it (it-manager), demo-importer.
+# Demo users, one per role: demo-admin, demo-po (product-owner), demo-ops (operator),
+# demo-risk (risk-manager), demo-rssi, demo-it (it-manager), demo-importer.
 oc extract secret/cairn-keycloak-demo-users --to=-
 
 # Admin console: https://cairn-keycloak-<namespace>.<apps domain>/admin/ (user admin)

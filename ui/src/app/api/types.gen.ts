@@ -11175,7 +11175,7 @@ export type SourceIn = {
      *
      * The roles its runs write with
      */
-    roles?: Array<'importer' | 'product-owner' | 'risk-manager' | 'rssi' | 'it-manager'>;
+    roles?: Array<'importer' | 'product-owner' | 'operator' | 'risk-manager' | 'rssi' | 'it-manager'>;
     /**
      * Stale After Hours
      */
@@ -11259,7 +11259,7 @@ export type SourcePatch = {
     /**
      * Roles
      */
-    roles?: Array<'importer' | 'product-owner' | 'risk-manager' | 'rssi' | 'it-manager'> | null;
+    roles?: Array<'importer' | 'product-owner' | 'operator' | 'risk-manager' | 'rssi' | 'it-manager'> | null;
     /**
      * Row Version
      *

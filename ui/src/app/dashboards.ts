@@ -204,7 +204,7 @@ export class WidgetBody {
   host: { class: 'c-page--list' },
   template: `
     <header appPageHeader heading="Dashboards">
-      <ng-container ngProjectAs="[pageMeta]"><span>Your dashboards and the dashboards shared with you. A star puts a dashboard in "My dashboards" on the list of items.</span></ng-container>
+      <ng-container ngProjectAs="[pageMeta]"><span>Your dashboards and the dashboards shared with you. A star puts a dashboard in "Starred dashboards" on Home.</span></ng-container>
       <ng-container ngProjectAs="[pageActions]"><a class="c-btn c-btn--primary" routerLink="/dashboards/new">New dashboard</a></ng-container>
     </header>
     @if (error(); as message) {

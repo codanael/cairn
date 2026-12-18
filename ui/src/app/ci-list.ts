@@ -131,8 +131,8 @@ function searchWords(text: string): number {
       </label>
     </div>
     <!--
-      Loaded after the list, in their own download (ADR 0023): "My searches", "My dashboards", the line of the product
-      model filter, "More filters", "Columns", "As of" and "Export" (UX plan idea 4), the bulk bar (idea 10), "Peek".
+      Loaded after the list, in their own download (ADR 0023): the line of the product model filter, "More filters",
+      "Columns", "As of" and "Export" (UX plan idea 4), the bulk bar (idea 10), "Peek".
     -->
     @defer (on immediate) {
       <app-items-tools [(ticked)]="ticked" [(peek)]="peek" [classLabel]="label(peek()?.class ?? '')" />

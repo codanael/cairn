@@ -14,13 +14,13 @@ Phases 4 and 5 are marked done in `docs/roadmap.md`. The items of phases 0 to 3,
 ## Steps
 
 Nothing of phase 7 is on `main`. All of it is on the remote branch `claude/wip-u19-phase7`, with no PR.
-It waits for U18, then U19.
+It waits for U19.
 
 | Step | Status | Branch / PR | Notes |
 |------|--------|-------------|-------|
 | UX plan U1 to U17 | done | last: #198 | on `main` |
-| UX plan U18 | open | #199 | organization scope in the top bar; checks green, auto-merge off |
-| UX plan U19 | built, not merged | `claude/wip-u19-phase7` | role `operator`, migration 0078 |
+| UX plan U18 | done | #199 | organization scope in the top bar |
+| UX plan U19 | in review | `feat/operator-role` | role `operator`, migration 0078; taken out of `claude/wip-u19-phase7` |
 | p7s1 | built, not merged | `claude/wip-u19-phase7` | notes and web links, migration 0079 |
 | p7s2 | built, not merged | `claude/wip-u19-phase7` | files on an item, migration 0080 |
 | p7s3 | built, not merged | `claude/wip-u19-phase7` | ticket links, migration 0081 |
@@ -36,7 +36,6 @@ It waits for U18, then U19.
 
 ## Open decisions
 
-- Merge #199 (U18)? The rest of the queue waits for it.
 - How to split `claude/wip-u19-phase7` into PRs: one per step, or fewer (?)
 
 ## Known problems

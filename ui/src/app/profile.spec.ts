@@ -3,6 +3,7 @@ import { PROFILE_OF_ROLE, profilesOf } from './profile';
 describe('profilesOf', () => {
   it('gives each Cairn role its profile', () => {
     expect(profilesOf('oidc', ['product-owner'])).toEqual(['editor']);
+    expect(profilesOf('oidc', ['operator'])).toEqual(['editor']);
     expect(profilesOf('oidc', ['rssi'])).toEqual(['security']);
     expect(profilesOf('oidc', ['risk-manager'])).toEqual(['security']);
     expect(profilesOf('oidc', ['it-manager'])).toEqual(['reader']);
@@ -10,8 +11,8 @@ describe('profilesOf', () => {
     expect(profilesOf('oidc', ['admin'])).toEqual(['administrator']);
   });
 
-  it('knows the six roles of ADR 0007', () => {
-    expect(Object.keys(PROFILE_OF_ROLE).sort()).toEqual(['admin', 'importer', 'it-manager', 'product-owner', 'risk-manager', 'rssi']);
+  it('knows the seven roles of ADR 0007 and ADR 0066', () => {
+    expect(Object.keys(PROFILE_OF_ROLE).sort()).toEqual(['admin', 'importer', 'it-manager', 'operator', 'product-owner', 'risk-manager', 'rssi']);
   });
 
   it('gives "everything" with sign-in off, whatever the roles', () => {

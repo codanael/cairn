@@ -32,7 +32,6 @@ from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, claims, mint, o
 from test_tenancy_rls import build
 
 ACTOR = {"X-Actor": "mira", "X-Change-Reason": "product model test", "X-Change-Ticket": "CHG-32"}
-TODAY = datetime.date.today()
 
 
 @pytest.fixture(scope="module")
@@ -89,7 +88,8 @@ def refused(reply: Answer, code: int, *words: str) -> None:
 
 
 def day(offset: int) -> str:
-    return (TODAY + datetime.timedelta(days=offset)).isoformat()
+    """The day `offset` days from today, read now: a day read when the module loads is wrong after midnight."""
+    return (datetime.date.today() + datetime.timedelta(days=offset)).isoformat()
 
 
 async def manufacturer(api: Api, name: str, headers: dict[str, str] = ACTOR, tok: str | None = None) -> str:

@@ -65,7 +65,8 @@ turns into 403."
   `business_service`, `database_instance` and `software`. Until the owner
   decides, product owners also keep create, update, link and import on every
   class, as in roadmap 1.1, because tests of 1.1 that cannot change rely on
-  it. An administrator removes these rights on the root class in the Rights
+  it. (Update: the owner decided; ADR 0066 and migration 0078 remove these
+  rights and add the role `operator` for the infrastructure classes.) An administrator removes these rights on the root class in the Rights
   page to leave only the application side. Ownership (roadmap 2.4) narrows
   product owners further.
 

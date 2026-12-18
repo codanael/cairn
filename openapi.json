@@ -18882,6 +18882,7 @@
               "enum": [
                 "importer",
                 "product-owner",
+                "operator",
                 "risk-manager",
                 "rssi",
                 "it-manager"
@@ -19121,6 +19122,7 @@
                   "enum": [
                     "importer",
                     "product-owner",
+                    "operator",
                     "risk-manager",
                     "rssi",
                     "it-manager"
@@ -27881,7 +27883,7 @@
         "x-cairn-own-dashboard": true
       },
       "put": {
-        "description": "Star a dashboard (yours or one shared with you): it shows first in the list, and under \"My dashboards\" on the\nlist of items.",
+        "description": "Star a dashboard (yours or one shared with you): it shows first in the list, and under \"Starred dashboards\" on\nHome.",
         "operationId": "add_dashboard_favourite",
         "parameters": [
           {
@@ -39781,7 +39783,7 @@
         "x-cairn-own-settings": true
       },
       "put": {
-        "description": "Star a saved search (yours or one shared with you): it shows under \"My searches\".",
+        "description": "Star a saved search (yours or one shared with you): it shows under \"Starred searches\" on Home.",
         "operationId": "add_favourite",
         "parameters": [
           {
