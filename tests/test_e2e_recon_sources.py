@@ -85,7 +85,7 @@ def test_e2e_an_administrator_adds_a_source(page: Page, demo_database: str) -> N
     # Changed for UX plan step U16: "Add a source" goes on with its next step, the mapping; the source page is one link.
     expect(page.get_by_role("heading", level=1, name="Mapping of E2E vCenter")).to_be_visible()
     page.get_by_role("link", name="Back to the source").click()
-    expect(page.get_by_role("heading", level=1, name="E2E vCenter")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="E2E vCenter", exact=True)).to_be_visible()
     facts = page.locator("dl.facts")
     expect(facts).to_contain_text("Connector: vCenter")
     expect(facts).to_contain_text("Demo IT")
@@ -131,7 +131,7 @@ def test_e2e_an_administrator_turns_a_source_off(page: Page, base_url: str) -> N
     form.get_by_label("On", exact=True).uncheck()
     form.get_by_label("Reason").fill("e2e: off")
     form.get_by_role("button", name="Save").click()
-    expect(page.get_by_role("heading", level=1, name="E2E vCenter")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="E2E vCenter", exact=True)).to_be_visible()
     expect(page.locator("#source-history")).to_contain_text("On: Yes → No")
     page.get_by_role("link", name="All sources").click()
     expect(page.get_by_role("row", name=re.compile("E2E vCenter"))).to_contain_text("Off")

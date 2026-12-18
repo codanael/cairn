@@ -118,7 +118,7 @@ def test_e2e_an_administrator_adds_a_source_through_the_steps(page: Page, demo_d
 
     # A person who leaves here finds the next steps again on the page of the source.
     page.goto(f"/ui/sources/{CODE}")
-    expect(page.get_by_role("heading", level=1, name="E2E guided vCenter")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="E2E guided vCenter", exact=True)).to_be_visible()
     expect(page.locator("#source-schedule")).to_contain_text("None.")
     page.get_by_role("link", name="Test run", exact=True).click()
 
@@ -147,7 +147,7 @@ def test_e2e_an_administrator_adds_a_source_through_the_steps(page: Page, demo_d
     # The person leaves after the test run, and comes back from the page of the source: the schedule is off, and
     # the run is done, so the link to the test run is gone.
     page.get_by_role("link", name="Back to the source").click()
-    expect(page.get_by_role("heading", level=1, name="E2E guided vCenter")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="E2E guided vCenter", exact=True)).to_be_visible()
     expect(page.locator("#source-schedule")).to_contain_text("Off.")
     expect(page.get_by_role("link", name="Test run", exact=True)).to_have_count(0)
     page.locator("#source-schedule").get_by_role("link", name="Set the schedule").click()
@@ -166,7 +166,7 @@ def test_e2e_an_administrator_adds_a_source_through_the_steps(page: Page, demo_d
 
     # The list shows its last run, its state and its next run.
     page.get_by_role("link", name="Done: open the source").click()
-    expect(page.get_by_role("heading", level=1, name="E2E guided vCenter")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="E2E guided vCenter", exact=True)).to_be_visible()
     expect(page.locator("#source-schedule")).to_contain_text("0 3 * * * (cron, UTC), on.")
     page.get_by_role("link", name="All sources").click()
     row = page.locator("tbody tr", has=page.get_by_role("link", name="E2E guided vCenter"))
@@ -192,7 +192,7 @@ def test_e2e_the_folded_groups_show_their_defaults_and_open_when_they_hold_a_val
     form.get_by_label("Items to update above (%)").fill("25")
     form.get_by_label("Reason").fill("e2e: a stop on updates")
     form.get_by_role("button", name="Save").click()
-    expect(page.get_by_role("heading", level=1, name="E2E guided vCenter")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="E2E guided vCenter", exact=True)).to_be_visible()
     assert _scalar(demo_database, "select stop_update_pct from recon.source where code = %s", CODE) == 25
 
     page.goto(f"/ui/sources/{CODE}/edit")

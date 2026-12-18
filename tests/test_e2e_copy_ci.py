@@ -95,5 +95,5 @@ def test_e2e_copy_an_item_with_its_links_then_edit_the_copy(page: Page, demo_dat
     assert reason == "Copy of e2e-copy-vm"
     # Cancel on the edit form opens the copy.
     page.get_by_role("link", name="Cancel").click()
-    expect(page.get_by_role("heading", level=1, name="e2e-copy-vm-2")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="e2e-copy-vm-2", exact=True)).to_be_visible()
     expect(page.get_by_role("region", name="runs on")).to_be_visible()
