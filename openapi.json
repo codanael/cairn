@@ -5138,6 +5138,549 @@
         "title": "DashboardSummary",
         "type": "object"
       },
+      "DateAlert": {
+        "properties": {
+          "class_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only items of this class and of its subclasses (the code of a class); null: every class",
+            "title": "Class Code"
+          },
+          "class_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label of the class; null when there is none or it is gone",
+            "title": "Class Label"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the items that fit this condition (a `where` of the filter engine); null: every item",
+            "title": "Condition"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "date_field": {
+            "description": "The date: end_of_support (of the product model or the operating system), or attr:<code> of type date",
+            "title": "Date Field",
+            "type": "string"
+          },
+          "date_field_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label of the date field; null when it is gone",
+            "title": "Date Field Label"
+          },
+          "days_before": {
+            "description": "The thresholds in days, largest first",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Days Before",
+            "type": "array"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TriggerOrganization"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the items of this organization and of those under it; null: every organization"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it needs a fix, in words",
+            "title": "Problem"
+          },
+          "recipients": {
+            "$ref": "#/components/schemas/Recipients",
+            "description": "Who it tells"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "sent": {
+            "description": "How many thresholds it fired for items and dates still to come",
+            "title": "Sent",
+            "type": "integer"
+          },
+          "state": {
+            "description": "needs_fix: its scope or date field no longer fits the model (see `problem`); it is skipped",
+            "enum": [
+              "ok",
+              "needs_fix"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "description",
+          "class_code",
+          "class_label",
+          "condition",
+          "date_field",
+          "date_field_label",
+          "days_before",
+          "organization",
+          "recipients",
+          "enabled",
+          "state",
+          "problem",
+          "sent",
+          "created_by",
+          "created_at",
+          "updated_by",
+          "updated_at",
+          "row_version"
+        ],
+        "title": "DateAlert",
+        "type": "object"
+      },
+      "DateAlertIn": {
+        "additionalProperties": false,
+        "description": "An alert to add: tell these people these numbers of days before this date of the items of the scope.",
+        "properties": {
+          "class_code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only items of this class and of its subclasses (the code of a class); null: every class",
+            "title": "Class Code"
+          },
+          "code": {
+            "description": "1 to 40 small letters, digits or -, starting with a letter",
+            "pattern": "^[a-z][a-z0-9-]{0,39}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the items that fit this condition (a `where` of the filter engine); null: every item"
+          },
+          "date_field": {
+            "description": "The date: end_of_support (of the product model or the operating system), or attr:<code> of type date",
+            "pattern": "^(end_of_support|attr:[a-z][a-z0-9_]{0,62})$",
+            "title": "Date Field",
+            "type": "string"
+          },
+          "days_before": {
+            "description": "How many days before the date to tell, for example [90, 30, 7]. Each item fires once per threshold and date; an item first seen with 25 days left fires 30 only. A night that was missed is caught up the next night",
+            "items": {
+              "maximum": 3650.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Days Before",
+            "type": "array"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the items of this organization and of those under it; null: every organization",
+            "title": "Organization Id"
+          },
+          "recipients": {
+            "$ref": "#/components/schemas/RecipientsIn",
+            "description": "Who it tells: people, teams, contact roles of the item"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "date_field",
+          "days_before",
+          "recipients"
+        ],
+        "title": "DateAlertIn",
+        "type": "object"
+      },
+      "DateAlertList": {
+        "properties": {
+          "items": {
+            "description": "By name",
+            "items": {
+              "$ref": "#/components/schemas/DateAlert"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "DateAlertList",
+        "type": "object"
+      },
+      "DateAlertPatch": {
+        "additionalProperties": false,
+        "description": "The fields to change; the others stay. `class_code: null` means every class, `condition: null` every item and\n`organization_id: null` every organization. `row_version` refuses the change when it changed since.",
+        "properties": {
+          "class_code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only items of this class and of its subclasses (the code of a class); null: every class",
+            "title": "Class Code"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the items that fit this condition (a `where` of the filter engine); null: every item"
+          },
+          "date_field": {
+            "anyOf": [
+              {
+                "pattern": "^(end_of_support|attr:[a-z][a-z0-9_]{0,62})$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The date: end_of_support (of the product model or the operating system), or attr:<code> of type date",
+            "title": "Date Field"
+          },
+          "days_before": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 3650.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "maxItems": 10,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many days before the date to tell, for example [90, 30, 7]. Each item fires once per threshold and date; an item first seen with 25 days left fires 30 only. A night that was missed is caught up the next night",
+            "title": "Days Before"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "recipients": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipientsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Version"
+          }
+        },
+        "title": "DateAlertPatch",
+        "type": "object"
+      },
+      "DateAlertPreview": {
+        "properties": {
+          "day": {
+            "description": "The night it counts for (today, in UTC)",
+            "title": "Day",
+            "type": "string"
+          },
+          "items": {
+            "description": "How many items it would fire for tonight, among those you may read",
+            "title": "Items",
+            "type": "integer"
+          },
+          "thresholds": {
+            "description": "By threshold, largest first",
+            "items": {
+              "$ref": "#/components/schemas/PreviewThreshold"
+            },
+            "title": "Thresholds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "items",
+          "thresholds"
+        ],
+        "title": "DateAlertPreview",
+        "type": "object"
+      },
+      "DateAlertPreviewIn": {
+        "additionalProperties": false,
+        "description": "An alert as the form holds it. With `code`, the thresholds that saved alert fired already are left out.",
+        "properties": {
+          "class_code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only items of this class and of its subclasses (the code of a class); null: every class",
+            "title": "Class Code"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A saved alert: what it fired is left out",
+            "title": "Code"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the items that fit this condition (a `where` of the filter engine); null: every item"
+          },
+          "date_field": {
+            "description": "The date: end_of_support (of the product model or the operating system), or attr:<code> of type date",
+            "pattern": "^(end_of_support|attr:[a-z][a-z0-9_]{0,62})$",
+            "title": "Date Field",
+            "type": "string"
+          },
+          "days_before": {
+            "description": "How many days before the date to tell, for example [90, 30, 7]. Each item fires once per threshold and date; an item first seen with 25 days left fires 30 only. A night that was missed is caught up the next night",
+            "items": {
+              "maximum": 3650.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Days Before",
+            "type": "array"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the items of this organization and of those under it; null: every organization",
+            "title": "Organization Id"
+          }
+        },
+        "required": [
+          "date_field",
+          "days_before"
+        ],
+        "title": "DateAlertPreviewIn",
+        "type": "object"
+      },
       "Decision": {
         "description": "A decision of a person on a vulnerability for an item, and what became of it.",
         "properties": {
@@ -8061,7 +8604,8 @@
                 "note.added",
                 "attachment.added",
                 "link.added",
-                "ticket.linked"
+                "ticket.linked",
+                "date.approaching"
               ],
               "type": "string"
             },
@@ -12588,7 +13132,8 @@
               "note.added",
               "attachment.added",
               "link.added",
-              "ticket.linked"
+              "ticket.linked",
+              "date.approaching"
             ],
             "title": "Type",
             "type": "string"
@@ -12737,7 +13282,8 @@
                 "note.added",
                 "attachment.added",
                 "link.added",
-                "ticket.linked"
+                "ticket.linked",
+                "date.approaching"
               ],
               "type": "string"
             },
@@ -14863,6 +15409,24 @@
           "role"
         ],
         "title": "PersonTeam",
+        "type": "object"
+      },
+      "PreviewThreshold": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "items"
+        ],
+        "title": "PreviewThreshold",
         "type": "object"
       },
       "ProductModel": {
@@ -22795,7 +23359,8 @@
                 "note.added",
                 "attachment.added",
                 "link.added",
-                "ticket.linked"
+                "ticket.linked",
+                "date.approaching"
               ],
               "type": "string"
             },
@@ -23009,7 +23574,8 @@
                     "note.added",
                     "attachment.added",
                     "link.added",
-                    "ticket.linked"
+                    "ticket.linked",
+                    "date.approaching"
                   ],
                   "type": "string"
                 },
@@ -32054,6 +32620,564 @@
         "x-cairn-own-dashboard": true
       }
     },
+    "/date-alerts": {
+      "get": {
+        "description": "The alerts before a date, by name. Administrators only.",
+        "operationId": "list_date_alerts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DateAlertList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator manages the alerts before a date"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Date Alerts",
+        "tags": [
+          "notify",
+          "notify"
+        ]
+      },
+      "post": {
+        "description": "Add an alert before a date: the items of this class that fit the condition, in this organization (and those\nunder it), tell these people these numbers of days before this date. Administrators only.",
+        "operationId": "add_date_alert",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DateAlertIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DateAlert"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator manages the alerts before a date"
+          },
+          "409": {
+            "description": "An alert with this code exists already"
+          },
+          "422": {
+            "description": "A code, a name or days that are not valid, an unknown organization, class, person, team or role, a date field that is not a date, or a condition that does not fit the model (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add Date Alert",
+        "tags": [
+          "notify",
+          "notify"
+        ]
+      }
+    },
+    "/date-alerts/preview": {
+      "post": {
+        "description": "How many items this alert would fire for tonight, among the items you may read, by threshold. Nothing is\nwritten. Administrators only.",
+        "operationId": "preview_date_alert",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DateAlertPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DateAlertPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator manages the alerts before a date"
+          },
+          "422": {
+            "description": "A code, a name or days that are not valid, an unknown organization, class, person, team or role, a date field that is not a date, or a condition that does not fit the model (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preview Date Alert",
+        "tags": [
+          "notify",
+          "notify"
+        ]
+      }
+    },
+    "/date-alerts/{code}": {
+      "delete": {
+        "description": "Remove an alert (its versions stay). Administrators only.",
+        "operationId": "delete_date_alert",
+        "parameters": [
+          {
+            "description": "The code of the alert",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the alert",
+              "maxLength": 40,
+              "pattern": "^[a-z][a-z0-9-]{0,39}$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator manages the alerts before a date"
+          },
+          "404": {
+            "description": "No such alert"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Date Alert",
+        "tags": [
+          "notify",
+          "notify"
+        ]
+      },
+      "get": {
+        "description": "One alert before a date. Administrators only.",
+        "operationId": "get_date_alert",
+        "parameters": [
+          {
+            "description": "The code of the alert",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the alert",
+              "maxLength": 40,
+              "pattern": "^[a-z][a-z0-9-]{0,39}$",
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DateAlert"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator manages the alerts before a date"
+          },
+          "404": {
+            "description": "No such alert"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Date Alert",
+        "tags": [
+          "notify",
+          "notify"
+        ]
+      },
+      "patch": {
+        "description": "Change an alert: its name, scope, date field, days, organization, recipients, or turn it on or off. A changed\nscope or date field is checked again. Administrators only.",
+        "operationId": "update_date_alert",
+        "parameters": [
+          {
+            "description": "The code of the alert",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the alert",
+              "maxLength": 40,
+              "pattern": "^[a-z][a-z0-9-]{0,39}$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DateAlertPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DateAlert"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator manages the alerts before a date"
+          },
+          "404": {
+            "description": "No such alert"
+          },
+          "409": {
+            "description": "The alert changed since `row_version`: read it again"
+          },
+          "422": {
+            "description": "A code, a name or days that are not valid, an unknown organization, class, person, team or role, a date field that is not a date, or a condition that does not fit the model (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Date Alert",
+        "tags": [
+          "notify",
+          "notify"
+        ]
+      }
+    },
     "/deleted-cis": {
       "get": {
         "description": "A page of the deleted CIs you may read, the latest deleted first, with who deleted them and why.",
@@ -32183,7 +33307,8 @@
                       "note.added",
                       "attachment.added",
                       "link.added",
-                      "ticket.linked"
+                      "ticket.linked",
+                      "date.approaching"
                     ],
                     "type": "string"
                   },

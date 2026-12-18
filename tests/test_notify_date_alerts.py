@@ -109,7 +109,8 @@ def lines(url: str, person: str) -> list[dict[str, object]]:
     rows = sql(
         url,
         b"select jsonb_build_object('org_id', n.org_id, 'ci_id', n.ci_id, 'item_count', n.item_count, "
-        b"'params', n.params) from notify.notification n where n.person_id = %s and n.kind = 'date_alert' order by n.id",
+        b"'params', n.params) from notify.notification n "
+        b"where n.person_id = %s and n.kind = 'date_alert' order by n.id",
         person,
     )
     return [as_dict(r[0]) for r in rows]
@@ -295,7 +296,7 @@ def test_a_broken_scope_needs_a_fix_and_is_skipped(database: str) -> None:
         conn.execute(b"alter table notify.date_alert disable trigger date_alert_0_rules")
         conn.execute(
             b"update notify.date_alert set scope = scope || "
-            b"'{\"where\": {\"field\": \"attr:gone_attr\", \"op\": \"is_set\"}}' where code = 'a-broken'"
+            b'\'{"where": {"field": "attr:gone_attr", "op": "is_set"}}\' where code = \'a-broken\''
         )
         conn.execute(b"alter table notify.date_alert enable trigger date_alert_0_rules")
     done = night(database, d0)
@@ -382,7 +383,7 @@ def test_emit_inserts_pending_events_that_the_next_pass_matches(database: str) -
     assert "emitted" not in collect(database)  # taken once
 
 
-# --- The API ------------------------------------------------------------------------------------------------------------
+# --- The API ----------------------------------------------------------------------------------------------------
 
 
 def test_the_seeded_alerts_are_off_and_the_api_is_for_administrators(database: str, key: TestKey) -> None:

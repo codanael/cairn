@@ -632,6 +632,14 @@ among the people the author may see. The event `note.added` carries their
 ids, and the pass writes one line of kind `mention` per note and person
 who may read the item, with no trigger.
 
+Since migration 0088 ([ADR 0076](adr/0076-date-alerts-fire-once-per-date-and-threshold-and-are-set-based.md))
+`notify.date_alert` holds an alert before a date (a scope, a date field, the
+thresholds in days, who is told) and `notify.date_alert_sent` what was
+already told, unique on item, date and threshold. A nightly job fires the
+smallest threshold reached, once, as events of type `date.approaching`, and
+the pass writes one line of kind `date_alert` per person, alert, night and
+organization, only for organizations the person may read.
+
 ## Templates
 
 ([ADR 0063](adr/0063-templates-of-items-outside-the-data-model.md)).
