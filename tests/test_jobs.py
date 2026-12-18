@@ -315,8 +315,13 @@ def test_a_running_job_sends_heartbeats(database: str) -> None:
     @registry.register("test.slow")
     async def slow(ctx: JobContext, payload: Payload) -> Result:
         first = await ctx.fetch("read heartbeat", beat, {"id": ctx.job_id})
-        await asyncio.sleep(0.5)
-        later = await ctx.fetch("read heartbeat", beat, {"id": ctx.job_id})
+        # Wait for the next heartbeat, not for a fixed time: on a loaded machine it can take longer than 0.5 s.
+        later = first
+        for _ in range(400):
+            await asyncio.sleep(0.05)
+            later = await ctx.fetch("read heartbeat", beat, {"id": ctx.job_id})
+            if later != first:
+                break
         return {"first": first, "later": later}
 
     job_id = enqueue(database, "test.slow")
