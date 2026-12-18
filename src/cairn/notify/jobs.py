@@ -3,24 +3,37 @@
 `notify.pump` (schedule `notify_pump`, every minute) makes passes of the collector: each pass takes up to `batch`
 pending change sets (payload, default 100), builds their events from history and inserts them, in one transaction
 (`notify.collect`). A run goes on while a pass took a full batch, for at most `seconds` (payload, default 50), and
-never waits: a worker runs one job at a time, so a run that sleeps would hold back every other job. Step 5 adds the
-sending of deliveries to the same pass. Two runs at once are safe: a change set is taken once (`skip locked`).
+never waits: a worker runs one job at a time, so a run that sleeps would hold back every other job. The events of a
+pass are matched with the triggers in the same transaction (deliveries, migration 0083). Then the run sends the
+deliveries that are due (`cairn.notify.send`), in passes of at most 20, while a pass took a full batch and time is
+left. The send passes keep to the same deadline: a pass takes only the calls that fit before it, and gives back what
+it did not call, so a run never outlives the 5 minutes lease of a delivery (no double send). Two runs at once are
+safe: a change set and a delivery are taken once (`skip locked`). Webhooks go out only when the
+worker has its settings and the deployer allowed a host (`CAIRN_WEBHOOK_ALLOWED_HOSTS`, ADR 0071).
 
-`notify.cleanup` (schedule `notify_cleanup`, daily) deletes the events older than the setting `event_days`.
+`notify.cleanup` (schedule `notify_cleanup`, daily) deletes the events older than the setting `event_days` and the
+deliveries sent or failed more than `delivery_days` ago.
 
 The worker runs as the owner of the tables, so row level security does not apply: the jobs see every organization.
 Their results are counts only. Metrics: `cairn.events.collected` (by type) and `cairn.notify.pass.duration`.
 """
 
 import time
+from datetime import UTC, datetime
 
 from pydantic import BaseModel
 
+from cairn import net
 from cairn.jobs.api import JobContext, Payload, Result, register
-from cairn.notify import store
+from cairn.notify import send, store
 
 DEFAULT_BATCH = 100
 DEFAULT_SECONDS = 50
+SEND_BATCH = 20
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
 
 
 class Pass(BaseModel):
@@ -71,17 +84,47 @@ async def pump(ctx: JobContext, payload: Payload) -> Result:
         events += done.events
         if done.changes < batch or time.monotonic() >= deadline:
             break
+    guard = ctx.settings.outbound_guard if ctx.settings is not None else net.Guard()
+    public_url = ctx.settings.public_url if ctx.settings is not None else None
+    sent = send.Sent()
+    while True:
+        one = await send.send_pass(ctx, guard, _now, public_url, SEND_BATCH, deadline=deadline)
+        sent.taken += one.taken
+        sent.sent += one.sent
+        sent.retry += one.retry + one.refused
+        sent.failed += one.failed
+        if not one.full or one.released or time.monotonic() >= deadline:
+            break
     ctx.log.info(
-        "notify pump done", extra={"notify_passes": passes, "notify_changes": changes, "notify_events": events}
+        "notify pump done",
+        extra={
+            "notify_passes": passes,
+            "notify_changes": changes,
+            "notify_events": events,
+            "notify_sent": sent.sent,
+            "notify_retry": sent.retry,
+            "notify_failed": sent.failed,
+        },
     )
-    return {"passes": passes, "changes": changes, "events": events}
+    return {
+        "passes": passes,
+        "changes": changes,
+        "events": events,
+        "sent": sent.sent,
+        "retry": sent.retry,
+        "failed": sent.failed,
+    }
 
 
 @register("notify.cleanup")
 async def cleanup(ctx: JobContext, payload: Payload) -> Result:
-    """Delete the events older than the setting `event_days`."""
+    """Delete the events older than the setting `event_days`, and the deliveries finished `delivery_days` ago."""
     row = await ctx.fetch("notify cleanup", store.CLEANUP)
-    if not isinstance(row, dict):
+    done = await ctx.fetch("notify cleanup deliveries", store.CLEANUP_DELIVERIES)
+    if not isinstance(row, dict) or not isinstance(done, dict):
         raise TypeError("expected a JSON object")
-    ctx.log.info("notify cleanup done", extra={"notify_deleted": row.get("deleted")})
-    return row
+    ctx.log.info(
+        "notify cleanup done",
+        extra={"notify_deleted": row.get("deleted"), "notify_deliveries_deleted": done.get("deleted")},
+    )
+    return {"deleted": row.get("deleted"), "deliveries_deleted": done.get("deleted")}

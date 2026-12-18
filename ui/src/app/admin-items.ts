@@ -51,6 +51,7 @@ export const AREA_ITEMS: readonly AreaItem[] = [
   { label: 'Jobs', route: 'jobs', group: 'System', profiles: [AD, DC], about: 'The work Cairn does in the background and its schedules; the jobs that failed or are late first.' },
   { label: 'Ticket tools', route: 'ticket-tools', group: 'System', profiles: [AD], about: 'The tools where your tickets live, and the address of a ticket in each.' },
   { label: 'Events', route: 'events', group: 'System', profiles: [AD], about: 'What happened to the items, newest first: the facts that webhooks and notifications will use.' },
+  { label: 'Webhooks', route: 'webhooks', group: 'System', profiles: [AD], about: 'Addresses outside Cairn that get the events of an organization, signed, with their deliveries.' },
 ];
 
 /** Profiles that have the area: the link "Administration" is in their navigation. */

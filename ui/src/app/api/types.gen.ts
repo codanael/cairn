@@ -3593,6 +3593,138 @@ export type DeletedCiPage = {
 };
 
 /**
+ * Delivery
+ */
+export type Delivery = {
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Event Ids
+     */
+    event_ids: Array<number>;
+    /**
+     * Events
+     *
+     * How many events it carries (at most 100)
+     */
+    events: number;
+    /**
+     * Id
+     *
+     * Also the header webhook-id of its calls, the same at every attempt
+     */
+    id: number;
+    /**
+     * Last Error
+     *
+     * A short code of the last failure: status, redirect, gone, timeout, connect, tls, dns, database_dns, io, refused_host, refused_address, secret_missing or secret_bad. Never an answer
+     */
+    last_error: string | null;
+    /**
+     * Last Status
+     *
+     * The HTTP status of the last answer; null when none came
+     */
+    last_status: number | null;
+    /**
+     * Next Attempt At
+     *
+     * When it is sent (again), while queued
+     */
+    next_attempt_at: string | null;
+    /**
+     * The organization of its events
+     */
+    organization: TriggerOrganization | null;
+    /**
+     * Sent At
+     */
+    sent_at: string | null;
+    /**
+     * State
+     */
+    state: 'queued' | 'sent' | 'failed';
+    /**
+     * Test
+     *
+     * A test call (one event test.ping)
+     */
+    test: boolean;
+    /**
+     * Trigger
+     *
+     * The code of the trigger that made it; null for a test call
+     */
+    trigger: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * DeliveryCounts
+ */
+export type DeliveryCounts = {
+    /**
+     * Failed
+     *
+     * Failed after every attempt, or refused for good (410)
+     */
+    failed: number;
+    /**
+     * Last Sent At
+     */
+    last_sent_at: string | null;
+    /**
+     * Queued
+     *
+     * Waiting to be sent, or to be sent again
+     */
+    queued: number;
+    /**
+     * Sent
+     */
+    sent: number;
+};
+
+/**
+ * DeliveryPage
+ */
+export type DeliveryPage = {
+    /**
+     * Items
+     *
+     * Newest first
+     */
+    items: Array<Delivery>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * More
+     *
+     * An older page exists
+     */
+    more: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+};
+
+/**
  * Dependencies
  */
 export type Dependencies = {
@@ -4692,6 +4824,24 @@ export type FindingOrganization = {
      * Null when you may not read the organization
      */
     name: string | null;
+};
+
+/**
+ * FirstTrigger
+ *
+ * The trigger of a new webhook, made with it, with the same code and name.
+ */
+export type FirstTrigger = {
+    /**
+     * Event Types
+     */
+    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'>;
+    /**
+     * Organization Id
+     *
+     * Only the events of this organization and those under it; null: every one
+     */
+    organization_id?: string | null;
 };
 
 /**
@@ -7320,6 +7470,82 @@ export type NotifyEventPage = {
      * Offset
      */
     offset: number;
+};
+
+/**
+ * NotifyTrigger
+ */
+export type NotifyTrigger = {
+    /**
+     * Action
+     *
+     * What it does: call a webhook
+     */
+    action: 'webhook';
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Event Types
+     *
+     * The types of events it listens to
+     */
+    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'>;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * The events of this organization and of the organizations under it; null: every organization
+     */
+    organization: TriggerOrganization | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Webhook
+     *
+     * The code of the webhook it calls
+     */
+    webhook: string | null;
+};
+
+/**
+ * NotifyTriggerList
+ */
+export type NotifyTriggerList = {
+    /**
+     * Items
+     *
+     * By name
+     */
+    items: Array<NotifyTrigger>;
 };
 
 /**
@@ -12821,6 +13047,101 @@ export type TrendDay = {
 };
 
 /**
+ * TriggerIn
+ *
+ * A trigger to add: when events of these types happen in this organization (and those under it), call this
+ * webhook.
+ */
+export type TriggerIn = {
+    /**
+     * Code
+     *
+     * 1 to 40 small letters, digits or -, starting with a letter
+     */
+    code: string;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Event Types
+     */
+    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'>;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * Null: every organization
+     */
+    organization_id?: string | null;
+    /**
+     * Webhook
+     *
+     * The code of the webhook to call
+     */
+    webhook: string;
+};
+
+/**
+ * TriggerOrganization
+ */
+export type TriggerOrganization = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * Null when the organization no longer exists
+     */
+    name: string | null;
+};
+
+/**
+ * TriggerPatch
+ *
+ * The fields to change; the others stay. `organization_id: null` means every organization.
+ */
+export type TriggerPatch = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean | null;
+    /**
+     * Event Types
+     */
+    event_types?: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'> | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    /**
+     * Webhook
+     */
+    webhook?: string | null;
+};
+
+/**
  * UniquenessRule
  */
 export type UniquenessRule = {
@@ -13507,6 +13828,180 @@ export type VulnerabilityPage = {
      * Vulnerabilities that match the filters
      */
     total: number;
+};
+
+/**
+ * Webhook
+ */
+export type Webhook = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    deliveries: DeliveryCounts;
+    /**
+     * Disabled At
+     */
+    disabled_at: string | null;
+    /**
+     * Disabled Reason
+     *
+     * Why Cairn turned it off: `gone` (the receiver answered 410) or `failing` (3 days of failures)
+     */
+    disabled_reason: 'gone' | 'failing' | null;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Failing Since
+     *
+     * Every call failed since then; null when the last one worked
+     */
+    failing_since: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Previous Secret Name
+     *
+     * While set, every call is signed with both secrets
+     */
+    previous_secret_name: string | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Secret Name
+     */
+    secret_name: string;
+    /**
+     * Triggers
+     *
+     * The triggers that call it
+     */
+    triggers: Array<NotifyTrigger>;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Url
+     *
+     * The address; may hold a token, so it is shown to administrators only
+     */
+    url: string;
+};
+
+/**
+ * WebhookIn
+ *
+ * A webhook to add.
+ */
+export type WebhookIn = {
+    /**
+     * Code
+     *
+     * 1 to 40 small letters, digits or -, starting with a letter
+     */
+    code: string;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Previous Secret Name
+     */
+    previous_secret_name?: string | null;
+    /**
+     * Secret Name
+     *
+     * The name of the secret that signs the calls, as the deployer mounted it (CAIRN_SECRET_<NAME> or a file in CAIRN_SECRETS_DIR). Its value is whsec_ and the base64 of 24 to 64 random bytes (Standard Webhooks)
+     */
+    secret_name: string;
+    /**
+     * Its first trigger, made in the same call
+     */
+    trigger?: FirstTrigger | null;
+    /**
+     * Url
+     *
+     * The https address that gets the events. Its host must be in the allow list of the deployer (CAIRN_WEBHOOK_ALLOWED_HOSTS); ports 443 and 8443 unless the deployer allows others
+     */
+    url: string;
+};
+
+/**
+ * WebhookList
+ */
+export type WebhookList = {
+    /**
+     * Items
+     *
+     * By name
+     */
+    items: Array<Webhook>;
+    /**
+     * On
+     *
+     * False when the deployer allowed no host: no call goes out (CAIRN_WEBHOOK_*)
+     */
+    on: boolean;
+};
+
+/**
+ * WebhookPatch
+ *
+ * The fields to change; the others stay. `previous_secret_name: null` stops signing with the previous secret.
+ * `enabled: true` turns on a webhook that Cairn turned off. `row_version` refuses the change when it changed since.
+ */
+export type WebhookPatch = {
+    /**
+     * Enabled
+     */
+    enabled?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Previous Secret Name
+     */
+    previous_secret_name?: string | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    /**
+     * Secret Name
+     *
+     * The name of the secret that signs the calls, as the deployer mounted it (CAIRN_SECRET_<NAME> or a file in CAIRN_SECRETS_DIR). Its value is whsec_ and the base64 of 24 to 64 random bytes (Standard Webhooks)
+     */
+    secret_name?: string | null;
+    /**
+     * Url
+     *
+     * The https address that gets the events. Its host must be in the allow list of the deployer (CAIRN_WEBHOOK_ALLOWED_HOSTS); ports 443 and 8443 unless the deployer allows others
+     */
+    url?: string | null;
 };
 
 /**
@@ -28207,6 +28702,300 @@ export type DeleteCiTicketResponses = {
 
 export type DeleteCiTicketResponse = DeleteCiTicketResponses[keyof DeleteCiTicketResponses];
 
+export type ListTriggersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/triggers';
+};
+
+export type ListTriggersErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListTriggersResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotifyTriggerList;
+};
+
+export type ListTriggersResponse = ListTriggersResponses[keyof ListTriggersResponses];
+
+export type AddTriggerData = {
+    body: TriggerIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/triggers';
+};
+
+export type AddTriggerErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * A trigger with this code exists already
+     */
+    409: unknown;
+    /**
+     * A code, a name or event types that are not valid, or an unknown organization or webhook
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddTriggerResponses = {
+    /**
+     * Successful Response
+     */
+    201: NotifyTrigger;
+};
+
+export type AddTriggerResponse = AddTriggerResponses[keyof AddTriggerResponses];
+
+export type DeleteTriggerData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the trigger
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/triggers/{code}';
+};
+
+export type DeleteTriggerErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such trigger
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteTriggerError = DeleteTriggerErrors[keyof DeleteTriggerErrors];
+
+export type DeleteTriggerResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteTriggerResponse = DeleteTriggerResponses[keyof DeleteTriggerResponses];
+
+export type GetTriggerData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the trigger
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/triggers/{code}';
+};
+
+export type GetTriggerErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such trigger
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetTriggerError = GetTriggerErrors[keyof GetTriggerErrors];
+
+export type GetTriggerResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotifyTrigger;
+};
+
+export type GetTriggerResponse = GetTriggerResponses[keyof GetTriggerResponses];
+
+export type UpdateTriggerData = {
+    body: TriggerPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the trigger
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/triggers/{code}';
+};
+
+export type UpdateTriggerErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such trigger
+     */
+    404: unknown;
+    /**
+     * The trigger changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A code, a name or event types that are not valid, or an unknown organization or webhook
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateTriggerResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotifyTrigger;
+};
+
+export type UpdateTriggerResponse = UpdateTriggerResponses[keyof UpdateTriggerResponses];
+
 export type ListUniquenessRulesData = {
     body?: never;
     path?: never;
@@ -29002,6 +29791,526 @@ export type VulnerabilityTrendResponses = {
 };
 
 export type VulnerabilityTrendResponse = VulnerabilityTrendResponses[keyof VulnerabilityTrendResponses];
+
+export type ListWebhooksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/webhooks';
+};
+
+export type ListWebhooksErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListWebhooksResponses = {
+    /**
+     * Successful Response
+     */
+    200: WebhookList;
+};
+
+export type ListWebhooksResponse = ListWebhooksResponses[keyof ListWebhooksResponses];
+
+export type AddWebhookData = {
+    body: WebhookIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/webhooks';
+};
+
+export type AddWebhookErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * A webhook or a trigger with this code exists already
+     */
+    409: unknown;
+    /**
+     * A code, a name, an address or a secret name that is not valid, or an address that the allow list of the deployer refuses (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddWebhookResponses = {
+    /**
+     * Successful Response
+     */
+    201: Webhook;
+};
+
+export type AddWebhookResponse = AddWebhookResponses[keyof AddWebhookResponses];
+
+export type DeleteWebhookData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/webhooks/{code}';
+};
+
+export type DeleteWebhookErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteWebhookError = DeleteWebhookErrors[keyof DeleteWebhookErrors];
+
+export type DeleteWebhookResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteWebhookResponse = DeleteWebhookResponses[keyof DeleteWebhookResponses];
+
+export type GetWebhookData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/webhooks/{code}';
+};
+
+export type GetWebhookErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetWebhookError = GetWebhookErrors[keyof GetWebhookErrors];
+
+export type GetWebhookResponses = {
+    /**
+     * Successful Response
+     */
+    200: Webhook;
+};
+
+export type GetWebhookResponse = GetWebhookResponses[keyof GetWebhookResponses];
+
+export type UpdateWebhookData = {
+    body: WebhookPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/webhooks/{code}';
+};
+
+export type UpdateWebhookErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook
+     */
+    404: unknown;
+    /**
+     * The webhook changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A code, a name, an address or a secret name that is not valid, or an address that the allow list of the deployer refuses (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateWebhookResponses = {
+    /**
+     * Successful Response
+     */
+    200: Webhook;
+};
+
+export type UpdateWebhookResponse = UpdateWebhookResponses[keyof UpdateWebhookResponses];
+
+export type WebhookDeliveriesData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query?: {
+        /**
+         * State
+         *
+         * Only the deliveries in this state
+         */
+        state?: 'queued' | 'sent' | 'failed' | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/webhooks/{code}/deliveries';
+};
+
+export type WebhookDeliveriesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type WebhookDeliveriesError = WebhookDeliveriesErrors[keyof WebhookDeliveriesErrors];
+
+export type WebhookDeliveriesResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeliveryPage;
+};
+
+export type WebhookDeliveriesResponse = WebhookDeliveriesResponses[keyof WebhookDeliveriesResponses];
+
+export type RetryDeliveryData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query: {
+        /**
+         * Id
+         *
+         * The id of the delivery
+         */
+        id: number;
+    };
+    url: '/webhooks/{code}/deliveries/retry';
+};
+
+export type RetryDeliveryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook, or no such delivery of it
+     */
+    404: unknown;
+    /**
+     * The delivery has not failed
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RetryDeliveryError = RetryDeliveryErrors[keyof RetryDeliveryErrors];
+
+export type RetryDeliveryResponses = {
+    /**
+     * Successful Response
+     */
+    200: Delivery;
+};
+
+export type RetryDeliveryResponse = RetryDeliveryResponses[keyof RetryDeliveryResponses];
+
+export type TestWebhookData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/webhooks/{code}/test';
+};
+
+export type TestWebhookErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook
+     */
+    404: unknown;
+    /**
+     * The webhook is turned off: turn it on first
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type TestWebhookError = TestWebhookErrors[keyof TestWebhookErrors];
+
+export type TestWebhookResponses = {
+    /**
+     * Successful Response
+     */
+    202: Delivery;
+};
+
+export type TestWebhookResponse = TestWebhookResponses[keyof TestWebhookResponses];
 
 export type GetWriteScopeData = {
     body?: never;

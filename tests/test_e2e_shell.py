@@ -71,6 +71,8 @@ NAV = {
         ("Ticket tools", "Ticket tools"),
         # (Phase 7 step 4: the page of the events, ADR 0070)
         ("Events", "Events"),
+        # (Phase 7 step 5: the page of the webhooks, ADR 0071)
+        ("Webhooks", "Webhooks"),
     ],
 }
 
