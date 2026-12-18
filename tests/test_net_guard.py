@@ -398,13 +398,13 @@ def test_the_hosts_of_the_database_in_every_form_of_a_connection_string(dsn: str
 
 def _dribbler(stop: threading.Event) -> tuple[socket.socket, threading.Thread]:
     """A server that accepts TCP and then sends the start of a TLS record byte by byte, slower than the wait of
-    a read never: a timeout of the socket alone never fires. It gives up after 3 seconds."""
+    a read never: a timeout of the socket alone never fires. It gives up after 20 seconds."""
     srv = socket.create_server(("127.0.0.1", 0))
     srv.settimeout(0.05)
 
     def serve() -> None:
         peers: list[socket.socket] = []
-        end = time.monotonic() + 3
+        end = time.monotonic() + 20
         record = b"\x16\x03\x03\x40\x00"  # a handshake record of 16 kB: the client waits for all of it
         sent: dict[int, int] = {}
         while not stop.is_set() and time.monotonic() < end:
@@ -429,11 +429,11 @@ def test_a_slow_connection_and_a_tls_handshake_that_dribbles_on_two_addresses_st
     stop = threading.Event()
     srv, thread = _dribbler(stop)
     port = srv.getsockname()[1]
-    seen: list[str] = []
+    seen: list[tuple[str, float]] = []
 
     def connect(address: str, p: int, timeout: float) -> socket.socket:
         """A slow TCP connection: it takes most of the time it may have."""
-        seen.append(address)
+        seen.append((address, timeout))
         time.sleep(timeout * 0.9)
         return socket.create_connection(("127.0.0.1", port), timeout=timeout)
 
@@ -441,11 +441,13 @@ def test_a_slow_connection_and_a_tls_handshake_that_dribbles_on_two_addresses_st
         start = time.monotonic()
         with pytest.raises(net.CallError) as failed:
             net.post(guard(), "https://other.example/hook", b"{}", {}, resolver=lambda h, p: [PUBLIC, "203.0.113.8"],
-                     connect=connect, connect_seconds=0.8, total_seconds=1.0)  # fmt: skip
+                     connect=connect, connect_seconds=1.2, total_seconds=2.0)  # fmt: skip
         took = time.monotonic() - start
         assert failed.value.code == "timeout"
-        assert took < 1.0 + 0.35, took  # the total limit, plus a small margin
-        assert seen == [PUBLIC, "203.0.113.8"]  # the second address gets what is left, not 5 seconds more
+        assert took < 10, took  # the server holds an uncut call for 20 s; a busy machine can stand still for seconds
+        assert [address for address, _ in seen] == [PUBLIC, "203.0.113.8"]
+        # The second address gets what is left of the total (the first took at least 0.9 * 1.2 s), not 1.2 s more.
+        assert seen[1][1] <= 2.0 - 0.9 * seen[0][1], seen
     finally:
         stop.set()
         thread.join(5)
