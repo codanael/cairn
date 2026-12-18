@@ -502,7 +502,8 @@ get) [[ -n "${FAKE_HELM_VALUES:-}" ]] && echo "$FAKE_HELM_VALUES" || exit 1 ;;
 status) exit 1 ;;
 esac
 """,
-    "docker": "",
+    # `docker login` reads the token from a pipe: a fake that ends without reading it breaks the pipe, now and then.
+    "docker": '[[ "$1" != login ]] || cat >/dev/null\n',
     "kubectl": "",
     "sleep": "",
     "curl": r"""
