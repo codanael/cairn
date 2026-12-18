@@ -610,9 +610,9 @@ pyjson5==2.0.1 \
     --hash=sha256:ea3c2b4e7b8e209e7f59bd6a925d79b69cd0a4ffa12f2df0c6af55514c8b2227 \
     --hash=sha256:f8d2e61f7bed0b40cfe5f62375581bf56d7b5b9707c9d74747b5931149d7d376
     # via application-properties
-pymarkdownlnt==0.9.42 \
-    --hash=sha256:31565c3241824922c2bd56eb7cc072b21fed59f6faccb1c23fb9e24af9bd7805 \
-    --hash=sha256:6ff2569ea4196c47b5fccc72606c0bda87e6b566a03474fccef39ed0bf03b9e7
+pymarkdownlnt==0.9.43 \
+    --hash=sha256:6d3e0ca5019b607623787762bcaf131c2dd97a155f7d05753a520016bd2eca33 \
+    --hash=sha256:95c5895dd4f41cfc585e0d675c2bdfc2ab22df6da28c0d2b9371f162f1488414
 pytest==9.2.0 \
     --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588 \
     --hash=sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b
