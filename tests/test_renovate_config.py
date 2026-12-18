@@ -51,6 +51,14 @@ def test_images_copied_by_the_deploy_are_found_with_their_version() -> None:
     assert keycloak["currentDigest"].startswith("sha256:")
 
 
+def test_the_images_of_the_lab_are_found_and_wait_for_a_person() -> None:
+    names = {x["depName"] for x in matches(manager("Images of the connector lab"))}
+    assert {"docker.io/kindest/node", "registry.k8s.io/pause"} <= names
+    lab = rule("The connector lab")
+    assert lab["automerge"] is False and lab["matchFileNames"] == ["lab/**"]  # CI does not start the lab
+    assert CONFIG["packageRules"][-1] == lab  # the last rule wins
+
+
 def test_helm_and_kubectl_are_found() -> None:
     helm = matches(manager("Helm"))
     kubectl = matches(manager("kubectl"))

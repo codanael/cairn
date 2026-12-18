@@ -32,7 +32,7 @@ It waits for U18, then U19.
 | p7s9 | built, not merged | `claude/wip-u19-phase7` | mentions, migration 0087 |
 | p7s10 | started | `claude/wip-u19-phase7` | alerts before a date; half done, not reviewed, migration 0088 is a draft |
 | p7s11 to p7s15 | open | | French, docs and operations; the content of each step is not written down (?) |
-| Connector lab | to review | `wip/connector-lab` (local only) | openspec change `add-connector-lab`, outside phase 7 (?) |
+| Connector lab | done | #205 | outside phase 7; three follow-up tasks are open in the openspec change `add-connector-lab` |
 
 ## Open decisions
 
