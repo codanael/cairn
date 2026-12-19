@@ -7,7 +7,7 @@
 # exported from uv.lock.
 FROM registry.access.redhat.com/hi/postgresql:18@sha256:1e45dbeb53f70df33ebec5f497ecd130a508c0a6c93ebd892ee38c87ab259670 AS pg
 
-FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:c00dea6f28ecb4a6c1a6517f74b7d1dfab5d809e03e4f5c462216f88660b87d1 AS node
+FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:af5b766d996af785cd489a820373af446cd74ecd2e4fac548477b7645078fe7a AS node
 # The binary is named after the major (/usr/bin/node-24) and libnode after its ABI: copy them under fixed names,
 # so a new Node.js major needs no change below.
 USER 0
@@ -21,7 +21,7 @@ RUN mkdir -p /tmp/node/bin /tmp/node/lib64 \
 # SHA-256 below (fetch_checked.py), the Go modules they need by Go itself against the go.sum of vcsim and the checksum
 # database, and the binary against its pinned SHA-256 (the build is reproducible). Only the binary is copied over.
 # The Go module proxy is configurable for an internal mirror: --build-arg GOPROXY=https://goproxy.example.internal
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:342614a03812599d5fbca6d72fa6bc58caea25ce40e07d430c4f55f86be77d03 AS vcsim
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:ff4d3000b3c353af109534ea7f63f3809248818c788712799004378b8c05f6e0 AS vcsim
 ARG GOPROXY=https://proxy.golang.org
 ARG GO_TOOLCHAIN=v0.0.1-go1.26.12.linux-amd64
 ARG GO_TOOLCHAIN_SHA256=b4dfe500903d8957b1fe31e1aafe907dca15443ade3e95219005614fda43c386
@@ -49,7 +49,7 @@ RUN set -eu; cd /tmp \
 # copied below. Renovate updates the tag and the digest together, like the other images here.
 FROM registry.access.redhat.com/hi/helm:4@sha256:2270a32549ebbe497553fc0ae8c2d3a556666500a30da400948157c437dab810 AS helm
 
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:342614a03812599d5fbca6d72fa6bc58caea25ce40e07d430c4f55f86be77d03
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:ff4d3000b3c353af109534ea7f63f3809248818c788712799004378b8c05f6e0
 # Node.js and npm for the Angular UI (ui/), copied from the hardened Node.js builder the same way as PostgreSQL.
 COPY --from=node /tmp/node/bin/node /usr/bin/node
 COPY --from=node /tmp/node/lib64/ /usr/lib64/
