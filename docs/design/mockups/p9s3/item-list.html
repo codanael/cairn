@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration items · Cairn (mock-up p9s3)</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<a class="c-skip-link" href="#main">Skip to content</a>
+<div class="m-mockbar">
+  <span>Mock-up of step p9s3. Not the product.</span>
+  <a href="index.html">All mock-ups</a>
+  <span>Signed in as an administrator</span>
+  <fieldset>
+    <legend>Theme</legend>
+    <label><input type="radio" name="m-theme" id="m-theme-light" checked> Light</label>
+    <label><input type="radio" name="m-theme" id="m-theme-dark"> Dark</label>
+  </fieldset>
+</div>
+<div class="c-shell">
+  <nav class="c-sidenav" aria-label="Main"><div class="c-sidenav__inner">
+    <a class="c-sidenav__brand" href="index.html"><svg class="c-sidenav__mark" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="19.2" rx="9.2" ry="3"/><ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5"/><ellipse cx="12.7" cy="7.4" rx="4.4" ry="2"/><ellipse cx="11.9" cy="3" rx="2.3" ry="1.5"/></svg>Cairn</a>
+    <div class="c-sidenav__body">
+      <ul class="c-nav__list">
+        <li><a class="c-nav__link" href="home-admin.html">Home</a></li>
+        <li><a class="c-nav__link" href="item-list.html" aria-current="page">Configuration items</a></li>
+      </ul>
+      <details class="c-nav__group" open><summary>Inventory</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="#">Locations</a></li>
+        <li><a class="c-nav__link" href="#">Software</a></li>
+        <li><a class="c-nav__link" href="#">Product models</a></li>
+        <li><a class="c-nav__link" href="#">Templates</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>Security</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="cve-list.html">Vulnerabilities</a></li>
+        <li><a class="c-nav__link" href="#">Patches</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>People</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="#">Organizations</a></li>
+        <li><a class="c-nav__link" href="#">Teams</a></li>
+        <li><a class="c-nav__link" href="#">People</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>Reports</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="dashboard.html">Dashboards</a></li>
+        <li><a class="c-nav__link" href="#">Data quality</a></li>
+        <li><a class="c-nav__link" href="#">End of support</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>Sources</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="#">Sources</a></li>
+        <li><a class="c-nav__link" href="#">Sync runs</a></li>
+        <li><a class="c-nav__link" href="#">Import</a></li>
+      </ul></details>
+    </div>
+    <div class="c-sidenav__foot"><a class="c-nav__link" href="#">Administration</a></div>
+  </div></nav>
+  <header class="c-topbar">
+    <button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Navigation"><i class="m-ico m-ico--panel" aria-hidden="true"></i></button>
+    <div class="c-topbar__search"><i class="m-ico m-ico--search" aria-hidden="true"></i><input class="c-input" type="search" aria-label="Find an item" placeholder="Find an item, a CVE, a page…"></div>
+    <div class="c-topbar__end">
+      <button class="c-btn" type="button" aria-label="Organizations: all"><i class="m-ico m-ico--building" aria-hidden="true"></i><span class="m-scope__text">All organizations</span></button>
+      <button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Past date"><i class="m-ico m-ico--calendar" aria-hidden="true"></i></button>
+      <button class="c-btn c-btn--quiet" type="button" aria-label="Notifications: 5 unread"><i class="m-ico m-ico--bell" aria-hidden="true"></i><span class="u-num">5</span></button>
+      <button class="c-btn" type="button">Display <i class="m-ico m-ico--down" aria-hidden="true"></i></button>
+      <span class="m-user">Ana Birch <span class="m-user__role">admin</span></span>
+      <button class="c-btn" type="button">Sign out</button>
+    </div>
+  </header>
+  <main class="c-main" id="main">
+    <div class="c-page c-page--list">
+      <header class="c-page-header">
+        <div class="c-page-header__row">
+          <div class="c-page-header__title">
+            <h1>Configuration items</h1>
+            <p class="c-page-header__meta"><span>49,946 items</span><span>77 retired items not shown</span></p>
+          </div>
+          <div class="c-page-header__actions">
+            <button class="c-btn" type="button">More <i class="m-ico m-ico--down" aria-hidden="true"></i></button>
+            <a class="c-btn c-btn--primary" href="#">New configuration item</a>
+          </div>
+        </div>
+      </header>
+
+      <form class="m-filters" action="#" role="search" aria-label="Filter the items">
+        <div class="c-field c-field--grow">
+          <label class="c-field__label" for="f-q">Find</label>
+          <input class="c-input" id="f-q" type="search" placeholder="Name, address or serial number">
+        </div>
+        <div class="c-field">
+          <label class="c-field__label" for="f-class">Class</label>
+          <select class="c-select" id="f-class"><option>All classes</option><option>Server</option><option>Virtual machine</option><option>Application</option></select>
+        </div>
+        <div class="c-field">
+          <label class="c-field__label" for="f-org">Organization</label>
+          <select class="c-select" id="f-org"><option>All organizations</option><option>Demo Infrastructure</option><option>Demo Team 07</option></select>
+        </div>
+        <button class="c-btn" type="button">Filters <i class="m-ico m-ico--down" aria-hidden="true"></i></button>
+      </form>
+
+      <div class="m-tabset">
+        <input class="m-tabset__r u-sr-only" type="radio" name="tab" id="tab-groups" checked>
+        <input class="m-tabset__r u-sr-only" type="radio" name="tab" id="tab-rows">
+        <div class="c-tabs">
+          <label class="c-tab" for="tab-groups">By class</label>
+          <label class="c-tab" for="tab-rows">All rows <span class="c-tab__count">49,946</span></label>
+        </div>
+
+        <section class="m-tabpanel" aria-label="Items by class">
+          <div class="c-table-wrap">
+            <table class="c-table">
+              <caption class="u-sr-only">Items by class, with how many need attention. Each number opens the list of these items.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Class</th>
+                  <th scope="col" class="m-w110 is-num">Items</th>
+                  <th scope="col" class="m-w110 is-num">No owner</th>
+                  <th scope="col" class="m-w170 is-num">Past end of support</th>
+                  <th scope="col" class="m-w170 is-num">Open vulnerability</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row"><a class="c-table__primary" href="#">Virtual machine</a></th><td class="is-num">26,165</td><td class="is-num"><a href="#">25,912</a></td><td class="is-num"><a href="#">1,204</a></td><td class="is-num u-muted">0</td></tr>
+                <tr><th scope="row"><a class="c-table__primary" href="#">Application instance</a></th><td class="is-num">7,504</td><td class="is-num"><a href="#">6,950</a></td><td class="is-num u-muted">0</td><td class="is-num"><a href="#">3,000</a></td></tr>
+                <tr><th scope="row"><a class="c-table__primary" href="#">Database instance</a></th><td class="is-num">5,003</td><td class="is-num"><a href="#">5,003</a></td><td class="is-num"><a href="#">1,127</a></td><td class="is-num u-muted">0</td></tr>
+                <tr><th scope="row"><a class="c-table__primary" href="#">Server</a></th><td class="is-num">3,996</td><td class="is-num"><a href="#">3,996</a></td><td class="is-num"><a href="#">1,000</a></td><td class="is-num u-muted">0</td></tr>
+                <tr><th scope="row"><a class="c-table__primary" href="#">Application</a></th><td class="is-num">3,003</td><td class="is-num"><a href="#">1,480</a></td><td class="is-num u-muted">0</td><td class="is-num u-muted">0</td></tr>
+                <tr><th scope="row"><a class="c-table__primary" href="#">Software</a></th><td class="is-num">3,000</td><td class="is-num"><a href="#">3,000</a></td><td class="is-num u-muted">0</td><td class="is-num u-muted">0</td></tr>
+                <tr><th scope="row"><a class="c-table__primary" href="#">Business service</a></th><td class="is-num">1,002</td><td class="is-num"><a href="#">240</a></td><td class="is-num u-muted">0</td><td class="is-num u-muted">0</td></tr>
+                <tr><th scope="row"><a class="c-table__primary" href="#">VMware cluster</a></th><td class="is-num">251</td><td class="is-num"><a href="#">251</a></td><td class="is-num u-muted">0</td><td class="is-num u-muted">0</td></tr>
+                <tr><th scope="row"><a class="c-table__primary" href="#">Room</a></th><td class="is-num">8</td><td class="is-num"><a href="#">8</a></td><td class="is-num u-muted">0</td><td class="is-num u-muted">0</td></tr>
+                <tr><th scope="row"><a class="c-table__primary" href="item-datacenter.html">Datacenter</a></th><td class="is-num">6</td><td class="is-num"><a href="#">6</a></td><td class="is-num u-muted">0</td><td class="is-num u-muted">0</td></tr>
+                <tr><th scope="row"><a class="c-table__primary" href="#">Building</a></th><td class="is-num">4</td><td class="is-num"><a href="#">4</a></td><td class="is-num u-muted">0</td><td class="is-num u-muted">0</td></tr>
+                <tr><th scope="row"><a class="c-table__primary" href="#">Site</a></th><td class="is-num">4</td><td class="is-num"><a href="#">4</a></td><td class="is-num u-muted">0</td><td class="is-num u-muted">0</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="m-tabpanel" aria-label="All rows">
+          <div class="c-table-toolbar">
+            <span class="c-table-toolbar__count">1 to 50 of 49,946, by name</span>
+            <div class="c-table-toolbar__end">
+              <button class="c-btn c-btn--sm" type="button">Select</button>
+              <button class="c-btn c-btn--sm" type="button">Columns</button>
+              <button class="c-btn c-btn--sm" type="button">Export</button>
+            </div>
+          </div>
+          <div class="c-table-wrap">
+            <table class="c-table">
+              <caption class="u-sr-only">Configuration items</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col" class="m-w170">Class</th>
+                  <th scope="col" class="m-w170 m-wide">Organization</th>
+                  <th scope="col" class="m-w130 m-wide">Owner</th>
+                  <th scope="col" class="m-w110">Criticality</th>
+                  <th scope="col" class="m-w170">To check</th>
+                  <th scope="col" class="m-w130 m-xwide">Last update</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="item-application.html" title="demo-app-billing"><span class="m-mid__a">demo-app</span><span class="m-mid__b">-billing</span></a></th>
+                  <td>Application</td><td class="m-wide">Demo Finance</td><td class="m-wide">Bea Elm</td>
+                  <td><span class="c-crit" data-level="3"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">High</span></span></td>
+                  <td></td><td class="m-xwide u-num">2026-12-19</td>
+                </tr>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-app-billing-prod"><span class="m-mid__a">demo-app-billing</span><span class="m-mid__b">-prod</span></a></th>
+                  <td>Application instance</td><td class="m-wide">Demo Finance</td><td class="m-wide">Bea Elm</td>
+                  <td class="u-muted">Not set</td>
+                  <td></td><td class="m-xwide u-num">2026-12-19</td>
+                </tr>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="item-application.html" title="demo-big-app-0080-shipping"><span class="m-mid__a">demo-big-app-0080</span><span class="m-mid__b">-shipping</span></a></th>
+                  <td>Application</td><td class="m-wide">Demo Team 01</td><td class="m-wide">Bea Elm</td>
+                  <td><span class="c-crit" data-level="3"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">High</span></span></td>
+                  <td>No support team</td><td class="m-xwide u-num">2026-12-19</td>
+                </tr>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-app-0080-shipping-prod"><span class="m-mid__a">demo-big-app-0080-shipping</span><span class="m-mid__b">-prod</span></a></th>
+                  <td>Application instance</td><td class="m-wide">Demo Team 01</td><td class="m-wide">Bea Elm</td>
+                  <td class="u-muted">Not set</td>
+                  <td></td><td class="m-xwide u-num">2026-12-19</td>
+                </tr>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-app-0993-customer-document-archive-and-retrieval-prod"><span class="m-mid__a">demo-big-app-0993-customer-document-archive-and</span><span class="m-mid__b">-retrieval-prod</span></a></th>
+                  <td>Application instance</td><td class="m-wide">Demo Team 12</td><td class="m-wide">Omar Juniper</td>
+                  <td><span class="c-crit" data-level="1"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Low</span></span></td>
+                  <td></td><td class="m-xwide u-num">2026-12-18</td>
+                </tr>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="item-application.html" title="demo-big-app-2271-metering-prod"><span class="m-mid__a">demo-big-app-2271-metering</span><span class="m-mid__b">-prod</span></a></th>
+                  <td>Application instance</td><td class="m-wide">Demo Team 07</td><td class="m-wide">Omar Juniper</td>
+                  <td><span class="c-crit" data-level="3"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">High</span></span></td>
+                  <td>725 vulnerabilities</td><td class="m-xwide u-num">2026-12-18</td>
+                </tr>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-db-01240-orders-replica-b.dc-2.demo.invalid"><span class="m-mid__a">demo-big-db-01240-orders-replica-b.dc-2</span><span class="m-mid__b">.demo.invalid</span></a></th>
+                  <td>Database instance</td><td class="m-wide">Demo Infrastructure</td><td class="m-wide u-muted">None</td>
+                  <td class="u-muted">Not set</td>
+                  <td><span class="m-ended">Support ended</span></td><td class="m-xwide u-num">2026-12-19</td>
+                </tr>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="item-datacenter.html" title="demo-big-dc-1"><span class="m-mid__a">demo-big</span><span class="m-mid__b">-dc-1</span></a></th>
+                  <td>Datacenter</td><td class="m-wide">Demo Infrastructure</td><td class="m-wide u-muted">None</td>
+                  <td class="u-muted">Not set</td>
+                  <td>No owner</td><td class="m-xwide u-num">2026-12-19</td>
+                </tr>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-srv-0149"><span class="m-mid__a">demo-big-srv</span><span class="m-mid__b">-0149</span></a></th>
+                  <td>Server</td><td class="m-wide">Demo Infrastructure</td><td class="m-wide u-muted">None</td>
+                  <td class="u-muted">Not set</td>
+                  <td><span class="m-ended">Support ended</span></td><td class="m-xwide u-num">2026-12-19</td>
+                </tr>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-svc-0940-document-archive"><span class="m-mid__a">demo-big-svc-0940-document</span><span class="m-mid__b">-archive</span></a></th>
+                  <td>Business service</td><td class="m-wide">Demo Team 14</td><td class="m-wide">Bea Elm</td>
+                  <td><span class="c-crit" data-level="4"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Critical</span></span></td>
+                  <td></td><td class="m-xwide u-num">2026-12-19</td>
+                </tr>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-vm-00149"><span class="m-mid__a">demo-big-vm</span><span class="m-mid__b">-00149</span></a></th>
+                  <td>Virtual machine</td><td class="m-wide">Demo Infrastructure</td><td class="m-wide u-muted">None</td>
+                  <td class="u-muted">Not set</td>
+                  <td></td><td class="m-xwide u-num">2026-12-19</td>
+                </tr>
+                <tr>
+                  <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-vmw-013"><span class="m-mid__a">demo-big-vmw</span><span class="m-mid__b">-013</span></a></th>
+                  <td>VMware cluster</td><td class="m-wide">Demo Infrastructure</td><td class="m-wide u-muted">None</td>
+                  <td class="u-muted">Not set</td>
+                  <td>No owner</td><td class="m-xwide u-num">2026-12-19</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="c-pagination">
+            <span>Rows 1 to 50 of 49,946 (12 drawn in this mock-up)</span>
+            <div class="c-pagination__nav"><button class="c-btn c-btn--sm" type="button" disabled>Previous</button><button class="c-btn c-btn--sm" type="button">Next</button></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <aside class="m-notes" aria-labelledby="h-notes">
+      <h2 id="h-notes">Notes for the owner (not part of the screen)</h2>
+      <p>The other states of this screen:</p>
+      <div class="m-states">
+        <div class="m-state">
+          <h3>Empty: a search that finds nothing</h3>
+          <div class="c-empty">
+            <p>No item matches "zzzz-nothing-matches". Check the spelling, or take a filter away.</p>
+            <button class="c-btn" type="button">Clear the filters</button>
+          </div>
+        </div>
+        <div class="m-state">
+          <h3>Loading: the rows of before stay, dimmed; a first load shows this after 300 ms</h3>
+          <span class="c-skeleton" style="width: 70%"></span><span class="c-skeleton" style="width: 55%"></span><span class="c-skeleton" style="width: 62%"></span>
+        </div>
+        <div class="m-state">
+          <h3>Error: in the place of the rows; the filters stay</h3>
+          <div class="c-message c-message--error" role="alert">
+            <i class="m-ico m-ico--error" aria-hidden="true"></i>
+            <div><p class="c-message__title">The items could not be loaded.</p></div>
+            <div class="c-message__actions"><button class="c-btn c-btn--sm" type="button">Try again</button></div>
+          </div>
+        </div>
+      </div>
+      <ul>
+        <li>From the seed: the count of each class, 49,946, 77, and the past end of support total (3,331). Examples: the other numbers by class, the rows, the two long names.</li>
+        <li>"By class" is the first view only when there is no search and no filter. A search or a filter opens "All rows". This is question 1 of the review.</li>
+        <li>Behind "Filters": criticality, end of support, retired items, a past date, and the conditions of the search page.</li>
+        <li>The tick boxes come with "Select". Lifecycle is said only when it is not "Active", in "To check".</li>
+        <li>At 1024 px the columns Organization and Owner are behind "Columns". At 1920 px "Last update" shows too.</li>
+      </ul>
+    </aside>
+  </main>
+</div>
+</body>
+</html>

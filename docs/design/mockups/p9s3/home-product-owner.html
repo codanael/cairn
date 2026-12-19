@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My applications · Cairn (mock-up p9s3)</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<a class="c-skip-link" href="#main">Skip to content</a>
+<div class="m-mockbar">
+  <span>Mock-up of step p9s3. Not the product.</span>
+  <a href="index.html">All mock-ups</a>
+  <span>Signed in as a product owner</span>
+  <fieldset>
+    <legend>Theme</legend>
+    <label><input type="radio" name="m-theme" id="m-theme-light" checked> Light</label>
+    <label><input type="radio" name="m-theme" id="m-theme-dark"> Dark</label>
+  </fieldset>
+</div>
+<div class="c-shell">
+  <nav class="c-sidenav" aria-label="Main"><div class="c-sidenav__inner">
+    <a class="c-sidenav__brand" href="index.html"><svg class="c-sidenav__mark" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="19.2" rx="9.2" ry="3"/><ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5"/><ellipse cx="12.7" cy="7.4" rx="4.4" ry="2"/><ellipse cx="11.9" cy="3" rx="2.3" ry="1.5"/></svg>Cairn</a>
+    <div class="c-sidenav__body">
+      <ul class="c-nav__list">
+        <li><a class="c-nav__link" href="home-product-owner.html" aria-current="page">My applications</a></li>
+        <li><a class="c-nav__link" href="item-list.html">Configuration items</a></li>
+        <li><a class="c-nav__link" href="cve-list.html">Vulnerabilities</a></li>
+        <li><a class="c-nav__link" href="dashboard.html">Dashboards</a></li>
+      </ul>
+    </div>
+    <div class="c-sidenav__foot"><div class="c-switch-row"><button class="c-switch" type="button" role="switch" aria-checked="false" aria-label="All pages"></button><span>All pages</span><span class="u-muted u-small">Off</span></div></div>
+  </div></nav>
+  <header class="c-topbar">
+    <button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Navigation"><i class="m-ico m-ico--panel" aria-hidden="true"></i></button>
+    <div class="c-topbar__search"><i class="m-ico m-ico--search" aria-hidden="true"></i><input class="c-input" type="search" aria-label="Find an item" placeholder="Find an item, a CVE, a page…"></div>
+    <div class="c-topbar__end">
+      <button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Past date"><i class="m-ico m-ico--calendar" aria-hidden="true"></i></button>
+      <button class="c-btn c-btn--quiet" type="button" aria-label="Notifications: 2 unread"><i class="m-ico m-ico--bell" aria-hidden="true"></i><span class="u-num">2</span></button>
+      <button class="c-btn" type="button">Display <i class="m-ico m-ico--down" aria-hidden="true"></i></button>
+      <span class="m-user">Omar Juniper <span class="m-user__role">product-owner</span></span>
+      <button class="c-btn" type="button">Sign out</button>
+    </div>
+  </header>
+  <main class="c-main" id="main">
+    <div class="c-page c-page--detail">
+      <header class="c-page-header">
+        <div class="c-page-header__row">
+          <div class="c-page-header__title">
+            <h1>My applications</h1>
+            <p class="c-page-header__meta"><span>6 applications</span><span>4 things to check</span></p>
+          </div>
+        </div>
+      </header>
+
+      <section class="c-section" aria-labelledby="h-check">
+        <div class="c-section__head"><h2 id="h-check">To check <span class="c-section__count">4</span></h2></div>
+        <ul class="m-todo">
+          <li>
+            <div class="m-todo__text">
+              <span class="m-todo__what">12 vulnerabilities on demo-big-app-2271-metering-prod reach a critical service.</span>
+              <span class="m-todo__why">The most urgent is CVE-2090-002540. An upgrade of kit-0 to 1.5 closes it.</span>
+            </div>
+            <div class="m-todo__actions"><a class="c-btn" href="item-application.html">See the 12</a></div>
+          </li>
+          <li>
+            <div class="m-todo__text">
+              <span class="m-todo__what">Do these 4 servers run demo-big-app-0193-ledger?</span>
+              <span class="m-todo__why">demo-big-vm-00193, demo-big-vm-03193, demo-big-vm-06193 and demo-big-vm-09193. They are in the same folder as its other servers.</span>
+            </div>
+            <div class="m-todo__actions"><button class="c-btn" type="button">Yes, all 4</button><button class="c-btn" type="button">One by one</button><button class="c-btn" type="button">No</button></div>
+          </li>
+          <li>
+            <div class="m-todo__text">
+              <span class="m-todo__what">demo-big-app-0593-dispatch has no support team.</span>
+              <span class="m-todo__why">Nobody is named to call when it fails.</span>
+            </div>
+            <div class="m-todo__actions"><button class="c-btn" type="button">Choose a team</button></div>
+          </li>
+          <li>
+            <div class="m-todo__text">
+              <span class="m-todo__what">Is demo-big-app-0393-support still right?</span>
+              <span class="m-todo__why">Owner Omar Juniper, support team Demo Team 07 Run, criticality Medium, 3 environments. Last checked on 2025-11-02.</span>
+            </div>
+            <div class="m-todo__actions"><button class="c-btn" type="button">Yes, nothing changed</button><a class="c-btn" href="item-application.html">Something changed</a></div>
+          </li>
+        </ul>
+      </section>
+
+      <section class="c-section" aria-labelledby="h-apps">
+        <div class="c-section__head"><h2 id="h-apps">Applications <span class="c-section__count">6</span></h2></div>
+        <div class="c-table-wrap">
+          <table class="c-table">
+            <caption class="u-sr-only">The applications you own, with what there is to check</caption>
+            <thead>
+              <tr>
+                <th scope="col">Application</th>
+                <th scope="col" class="m-w110">Criticality</th>
+                <th scope="col" class="m-w240 m-wide">Runs on</th>
+                <th scope="col" class="m-w240">To check</th>
+                <th scope="col" class="m-w110">Last check</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><a class="m-mid c-table__primary" href="item-application.html" title="demo-big-app-2271-metering"><span class="m-mid__a">demo-big-app-2271</span><span class="m-mid__b">-metering</span></a></th>
+                <td><span class="c-crit" data-level="3"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">High</span></span></td>
+                <td class="m-wide">3 environments, 10 servers</td>
+                <td>12 vulnerabilities</td>
+                <td class="u-num">2026-10-21</td>
+              </tr>
+              <tr>
+                <th scope="row"><a class="m-mid c-table__primary" href="item-application.html" title="demo-big-app-0193-ledger"><span class="m-mid__a">demo-big-app-0193</span><span class="m-mid__b">-ledger</span></a></th>
+                <td><span class="c-crit" data-level="3"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">High</span></span></td>
+                <td class="m-wide">3 environments, 14 servers</td>
+                <td>4 servers to confirm</td>
+                <td class="u-num">2026-03-14</td>
+              </tr>
+              <tr>
+                <th scope="row"><a class="m-mid c-table__primary" href="item-application.html" title="demo-big-app-0593-dispatch"><span class="m-mid__a">demo-big-app-0593</span><span class="m-mid__b">-dispatch</span></a></th>
+                <td><span class="c-crit" data-level="2"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Medium</span></span></td>
+                <td class="m-wide">2 environments, 4 servers</td>
+                <td>No support team</td>
+                <td class="u-num">2026-06-30</td>
+              </tr>
+              <tr>
+                <th scope="row"><a class="m-mid c-table__primary" href="item-application.html" title="demo-big-app-0393-support"><span class="m-mid__a">demo-big-app-0393</span><span class="m-mid__b">-support</span></a></th>
+                <td><span class="c-crit" data-level="2"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Medium</span></span></td>
+                <td class="m-wide">3 environments, 6 servers</td>
+                <td>Yearly check</td>
+                <td class="u-num">2025-11-02</td>
+              </tr>
+              <tr>
+                <th scope="row"><a class="m-mid c-table__primary" href="item-application.html" title="demo-big-app-0793-ledger"><span class="m-mid__a">demo-big-app-0793</span><span class="m-mid__b">-ledger</span></a></th>
+                <td><span class="c-crit" data-level="4"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Critical</span></span></td>
+                <td class="m-wide">3 environments, 22 servers</td>
+                <td class="u-muted">Nothing</td>
+                <td class="u-num">2026-09-08</td>
+              </tr>
+              <tr>
+                <th scope="row"><a class="m-mid c-table__primary" href="item-application.html" title="demo-big-app-0993-customer-document-archive-and-retrieval"><span class="m-mid__a">demo-big-app-0993-customer-document-archive</span><span class="m-mid__b">-and-retrieval</span></a></th>
+                <td><span class="c-crit" data-level="1"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Low</span></span></td>
+                <td class="m-wide">1 environment, 2 servers</td>
+                <td class="u-muted">Nothing</td>
+                <td class="u-num">2026-08-19</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <p class="m-links"><a href="item-list.html">Everything I own: 45 items</a><a href="item-application.html">Changes to my applications this week: 12</a></p>
+    </div>
+
+    <aside class="m-notes" aria-labelledby="h-notes">
+      <h2 id="h-notes">Notes for the owner (not part of the screen)</h2>
+      <p>The other states of this screen:</p>
+      <div class="m-states">
+        <div class="m-state">
+          <h3>Nothing to check</h3>
+          <p>Nothing to check. The next yearly check is demo-big-app-0193-ledger, in March 2027.</p>
+        </div>
+        <div class="m-state">
+          <h3>Empty: the person owns no application</h3>
+          <div class="c-empty">
+            <p>No application names you as its owner yet. Find yours in the list, then ask its owner or an administrator to add you.</p>
+            <a class="c-btn" href="item-list.html">Find an application</a>
+          </div>
+        </div>
+        <div class="m-state">
+          <h3>Loading: shown only after 300 ms, in the place of each list</h3>
+          <span class="c-skeleton" style="width: 70%"></span><span class="c-skeleton" style="width: 55%"></span><span class="c-skeleton" style="width: 62%"></span>
+        </div>
+        <div class="m-state">
+          <h3>Error: in the place of the list that failed</h3>
+          <div class="c-message c-message--error" role="alert">
+            <i class="m-ico m-ico--error" aria-hidden="true"></i>
+            <div><p class="c-message__title">Your applications could not be loaded.</p><p>The rest of Cairn works. Nothing is lost.</p></div>
+            <div class="c-message__actions"><button class="c-btn c-btn--sm" type="button">Try again</button></div>
+          </div>
+        </div>
+      </div>
+      <ul>
+        <li>Example data: the six applications, their counts and dates. The names follow the seed. The last name is longer than any name of the seed, to show the cut in the middle at 1024 px.</li>
+        <li>The reason of a proposal ("in the same folder") is an example. The rules of the proposals belong to step p9s13.</li>
+        <li>The navigation has 4 links instead of 15. "All pages" gives the others back. This is question 2 of the review.</li>
+        <li>With more than 25 applications, a search field comes above the table and the table has pages.</li>
+      </ul>
+    </aside>
+  </main>
+</div>
+</body>
+</html>
