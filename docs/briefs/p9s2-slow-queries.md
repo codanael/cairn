@@ -3,6 +3,7 @@
 Goal: p95 under 1 s at 50,000 items, with row-level security on, same answers as today.
 
 Screens, in order (admin / product owner, before):
+
 1. CVE list 2.8 s / 0.13 s (first: main use of Cairn).
 2. Report "single points of failure" 233 s / 252 s (`cmdb.ha_eval` joins badly; then the walk per host).
 3. Impact of a datacenter 7.5 s / 2.2 s, and its graph 1.9 s / 1.8 s.
