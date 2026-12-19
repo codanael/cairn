@@ -72,10 +72,12 @@ def url(postgres: Postgres) -> Iterator[str]:
         )
         conn.execute(
             b"insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id) "
-            b"select t.id, w.id, h.id from cmdb.ci w join cmdb.ci h on h.name = 'server-' || (substr(w.name, 22)::int % 100 + 1) "
+            b"select t.id, w.id, h.id from cmdb.ci w join cmdb.ci h "
+            b"on h.name = 'server-' || (substr(w.name, 22)::int % 100 + 1) "
             b"cross join cmdb.rel_type t where t.code = 'runs_on' and w.name like 'application_instance-%' "
             b"union all "
-            b"select t.id, a.id, w.id from cmdb.ci w join cmdb.ci a on a.name = 'application-' || ((substr(w.name, 22)::int + 1) / 2) "
+            b"select t.id, a.id, w.id from cmdb.ci w join cmdb.ci a "
+            b"on a.name = 'application-' || ((substr(w.name, 22)::int + 1) / 2) "
             b"cross join cmdb.rel_type t where t.code = 'contains' and w.name like 'application_instance-%'"
         )
         # 200 packages with 3 versions, 200 lists of 100 lines each (20,000 lines of software).
@@ -92,7 +94,8 @@ def url(postgres: Postgres) -> Iterator[str]:
             b"insert into vuln.software_list (source_id, record_id, run_id, kind, subject_ci_id, org_id, doc_hash, "
             b"item_count, unidentified_count, received_by) "
             b"select 1, l, 1, 'sbom', c.id, c.org_id, '\\x00', 100, 0, 'test' "
-            b"from generate_series(1, 200) l join lateral (select id, org_id from cmdb.ci where name = 'item-' || l) c on true"
+            b"from generate_series(1, 200) l join lateral "
+            b"(select id, org_id from cmdb.ci where name = 'item-' || l) c on true"
         )
         conn.execute(
             b"insert into vuln.list_ci (list_id, ci_id, org_id, via) "
@@ -102,7 +105,8 @@ def url(postgres: Postgres) -> Iterator[str]:
             b"insert into vuln.software_item (list_id, item_key, package_id, package_version_id, licences) "
             b"select l.id, 'v' || v.id, v.package_id, v.id, array['MIT'] "
             b"from vuln.software_list l cross join generate_series(1, 100) k "
-            b"join vuln.package_version v on v.id = (select min(id) from vuln.package_version) + ((l.id * 37 + k * 61) % 600)"
+            b"join vuln.package_version v "
+            b"on v.id = (select min(id) from vuln.package_version) + ((l.id * 37 + k * 61) % 600)"
         )
     with psycopg.connect(db, autocommit=True) as conn:
         conn.execute(b"analyze")
