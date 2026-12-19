@@ -176,7 +176,9 @@ few items changed (a list counts as 1,000 rows). A run that only planned
 changes nothing, and a failed `analyze` is logged and does not fail the job.
 A small run does nothing. Not covered: the CSV import of items by the API
 (it does not analyze), and a restore (run `analyze;` yourself, see
-[operations.md](operations.md)).
+[operations.md](operations.md)). Run `analyze;` after any big load too (the demo
+seed does it, a direct `copy` does not): without statistics `cmdb.ha_eval` for all
+hosts took 46 s instead of 2.6 s in the review.
 
 **Measured through the real jobs.** Each case: a fresh database, the large
 seed, autovacuum off, 300 users, `--mix cve`, thinking time 30 s, 60 s, started
@@ -264,6 +266,31 @@ on a throwaway database.
 Under the goal of 1 s: all other routes (item lists, search, trees, quality, other CVE and item pages), most
 under 0.1 s. Over the goal: rows 1 to 6.
 
+#### After the fixes of step p9s2 part 2 (50,023 items, warm, my own re-measure, admin / product owner)
+
+| Screen | Before | After | What changed |
+| --- | --- | --- | --- |
+| CVE list | 1.74 s / 0.10 s | 0.85 s / 0.16 s | The open exposures are read once, not once per use. Same time on call 1 and call 8 of one connection (see below). |
+| CVE list, critical | 1.48 s / 0.09 s | 0.89 s / 0.1 s | Same. First calls only. |
+| Single points of failure | 233 s / 252 s | 6.3 s on calls 1 to 5, 7.4 s from call 6 (admin, my run); 7.9 to 8.3 s in the review | `ha_eval` joins steps with windows (about 1.6 s for all hosts, every call). The rest is the walk per host (63 walks). |
+| Datacenter impact | 4.5 s / 1.5 s | 2.1 s / 1.5 s | Only the `ha_eval` gain. The walk of the biggest datacenter (19,935 rows) takes 1.3 s. |
+| Datacenter graph | 1.13 s / 1.15 s | unchanged | Same walk. |
+| Software list | 1.5 s / 0.36 s | 0.20 s / 0.36 s | Versions and items are counted for the page only. With a licence filter (`MIT`) it is 0.58 s, against 0.39 s before: the licences of all packages are read first, and that read is not cheaper. |
+
+CVE list by call on one connection (my run, scale seed, `vuln.vulnerabilities_json`, admin; with row-level
+security as a product owner of 1 org or 12 orgs): with a search, 1.25 s on call 1, 1.22 s on call 6, 1.20 s on call
+8; without a search, 0.85 s, 0.83 s, 0.83 s; product owner, 12 orgs: 0.60 s and 0.39 s (with and without search),
+the same on call 8; 1 org without search 0.18 s. The first version of this migration took 75 s from the 6th call
+on one connection (PostgreSQL then reuses one generic plan). The function now sets
+`plan_cache_mode = force_custom_plan`, and `tests/test_slow_screens.py` calls it 8 times, as administrator and as
+product owner, with and without a search, and counts the rows removed by the join filter.
+
+No index was added, so there is no price in disk or import time. Still over 1 s: single points of failure,
+datacenter impact and graph (the walk), and the CVE list for an administrator with a search (1.2 s). Options for the
+walk, none built: fence the two BFS branches of `impacted_by_set` (the planner joins `flow` first; measured gain
+about 0.4 s of 1.3 s); one multi-source walk instead of one walk per host; paths only for the rows shown; a
+precomputed table (refused by the brief). Not done: home to-do list, "most exposed" of a CVE page.
+
 ### 300 people (`scripts/load_test.py`, open mode, so **without** row-level security, one API process)
 
 Load average 10 at the start. The mixes do not hold the heavy reports (rows 1, 2 and 5).
@@ -271,12 +298,17 @@ Load average 10 at the start. The mixes do not hold the heavy reports (rows 1, 2
 | Mix | Requests | p50 | p95 | Errors |
 | --- | --- | --- | --- | --- |
 | Daily (60 s, think 30 s) | 54.7 per s | 4.5 ms | 47 ms | 0 |
-| CVE day (60 s) | 30.1 per s | 1.18 s | 4.97 s | 154 answers 503 |
+| CVE day (60 s), before the p9s2 fixes | 30.1 per s | 1.18 s | 4.97 s | 154 answers 503 |
+| CVE day (60 s), after the p9s2 fixes (my run, no search, one API process) | 37.0 per s | 6.8 ms | 862 ms (CVE list p50 860 ms, p95 894 ms) | 0 |
 
 In the daily mix the slow ones are the CVE list (p95 2.3 s), the home page (0.63 s, the to do list) and a CVE
 page (0.5 s). On the CVE day the CVE list and the same slow statements block the pool, and every other request
 waits: item pages go to a p95 of 10.5 s. The goal (p95 under 1 s) is met in the daily mix except for the CVE
-list, and **not met** on the CVE day.
+list, and **not met** on the CVE day before the fixes. After them the CVE day has 0 errors and a p95 under
+1 s for all requests (CVE list 894 ms). A reviewer measured the same mix on the branch before the plan fix with
+one API process: all requests 1.04 to 1.05 s, CVE list 1.14 s (old code: 2.5 s and 3.8 s). The two series use a
+different load average and are not the same run. The load tool sends no search and no row-level security
+(open mode): a CVE list with a search costs 0.4 s more.
 
 ### Library versions nobody uses
 

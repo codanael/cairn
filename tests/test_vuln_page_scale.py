@@ -148,8 +148,9 @@ def test_the_ranked_list_and_the_cve_page_answer_within_the_limits(postgres: Pos
 
 
 def _item_joins_of_the_open_exposures(url: str, sql: bytes, org: object) -> list[str]:
-    """The joins of the step `open_exposure` of vuln.vulnerabilities_json (its estimated plan, by auto_explain) that
-    read the items (cmdb.ci) below them."""
+    """The joins of the step `by_vuln` of vuln.vulnerabilities_json (its estimated plan, by auto_explain) that read
+    the items (the step `item`, about 3,000 of them, or cmdb.ci) below them. Since migration 0090 the exposures are
+    joined to `item` by a hash join; one index scan per exposure is the plan this test refuses."""
     notes: list[str] = []
     with psycopg.connect(url) as conn:
         conn.add_notice_handler(lambda d: notes.append(d.message_primary or ""))
@@ -161,16 +162,16 @@ def _item_joins_of_the_open_exposures(url: str, sql: bytes, org: object) -> list
             conn.execute(b"select set_config('cairn.read_orgs', %s, true)", ("{" + str(org) + "}",))
             conn.execute(b"set local role cairn_scoped")
         conn.execute(sql)
-    plans = [json.loads(n[n.index("{") :]) for n in notes if "open_exposure as materialized" in n]
+    plans = [json.loads(n[n.index("{") :]) for n in notes if "item as materialized" in n]
     assert len(plans) == 1, notes
 
     def nodes(node: dict[str, Any]) -> list[dict[str, Any]]:
         return [node, *(n for child in node.get("Plans", []) for n in nodes(child))]
 
     def reads_items(node: dict[str, Any]) -> bool:
-        return any(n.get("Relation Name") == "ci" for n in nodes(node))
+        return any(n.get("Relation Name") == "ci" or n.get("CTE Name") == "item" for n in nodes(node))
 
-    steps = [n for n in nodes(plans[0]["Plan"]) if n.get("Subplan Name") == "CTE open_exposure"]
+    steps = [n for n in nodes(plans[0]["Plan"]) if n.get("Subplan Name") == "CTE by_vuln"]
     assert len(steps) == 1, plans
     joins = [n for n in nodes(steps[0]) if n["Node Type"] in ("Hash Join", "Merge Join", "Nested Loop")]
     return [str(n["Node Type"]) for n in joins if reads_items(n)]
