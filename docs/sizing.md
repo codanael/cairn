@@ -264,6 +264,23 @@ on a throwaway database.
 Under the goal of 1 s: all other routes (item lists, search, trees, quality, other CVE and item pages), most
 under 0.1 s. Over the goal: rows 1 to 6.
 
+#### After the fixes of step p9s2 part 2 (50,023 items, warm, my own re-measure, admin / product owner)
+
+| Screen | Before | After | What changed |
+| --- | --- | --- | --- |
+| CVE list | 1.74 s / 0.10 s | 0.80 s / 0.11 s | The open exposures are read once, not once per use. |
+| CVE list, critical | 1.48 s / 0.09 s | 0.89 s / 0.1 s | Same. |
+| Single points of failure | 233 s / 252 s | about 9 s / 9 s | `ha_eval` joins steps with windows (2.6 s for all hosts). The rest is the walk per host (63 walks). |
+| Datacenter impact | 4.5 s / 1.5 s | 2.1 s / 1.5 s | Only the `ha_eval` gain. The walk of the biggest datacenter (19,935 rows) takes 1.3 s. |
+| Datacenter graph | 1.13 s / 1.15 s | unchanged | Same walk. |
+| Software list | 1.5 s / 0.36 s | 0.22 s / 0.36 s | Versions and items are counted for the page only. |
+
+No index was added, so there is no price in disk or import time. Still over 1 s: single points of failure,
+datacenter impact and graph (the walk), and the CVE list for an administrator (close to 0.8 s). Options for the
+walk, none built: fence the two BFS branches of `impacted_by_set` (the planner joins `flow` first; measured gain
+about 0.4 s of 1.3 s); one multi-source walk instead of one walk per host; paths only for the rows shown; a
+precomputed table (refused by the brief). Not done: home to-do list, "most exposed" of a CVE page.
+
 ### 300 people (`scripts/load_test.py`, open mode, so **without** row-level security, one API process)
 
 Load average 10 at the start. The mixes do not hold the heavy reports (rows 1, 2 and 5).
