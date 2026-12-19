@@ -298,3 +298,57 @@ language sql stable as $$
         order by sid, id, case outcome when 'stops' then 3 when 'unknown' then 2 else 1 end desc, reason)
     select sid, id, outcome, reason from ranked
 $$;
+
+-- 3. vuln.packages_json (the Software page).
+-- The old function counted the versions and items of every package on the 976,883 lines of software (a sort of the
+-- whole table) to show 50 of them, and also read the licences of every line. Now the packages the caller sees are
+-- found by a lookup per package (software_item_package), the page of 50 is cut, and only these 50 packages count their
+-- versions, items and licences. The licences of all the packages are read only when p_licence filters on them.
+-- Undo: apply packages_json of migration 0052 again.
+set local search_path = vuln, public;
+
+-- Replaces vuln.packages_json of migration 0052 (same arguments, same answer; only the way it reads changes).
+create or replace function packages_json(p_q text, p_ecosystem text, p_licence text, p_limit int, p_offset int)
+returns jsonb language sql stable set search_path = vuln, public as $$
+    with licence_all as (
+        select i.package_id, (array_agg(distinct l order by l))[1:50] as licences
+        from software_item i
+        join list_ci x on x.list_id = i.list_id
+        join cmdb.ci c on c.id = x.ci_id and c.deleted_at is null
+        cross join unnest(i.licences) l
+        where i.package_id is not null and p_licence is not null
+        group by i.package_id),
+    found as (
+        select p
+        from package p
+        where (p_q is null or strpos(lower(p.purl_base), lower(p_q)) > 0)
+          and (p_ecosystem is null or p.ecosystem = p_ecosystem)
+          and exists (select 1 from software_item i
+                      join list_ci x on x.list_id = i.list_id
+                      join cmdb.ci c on c.id = x.ci_id and c.deleted_at is null
+                      where i.package_id = p.id)
+          and (p_licence is null
+               or p.id in (select n.package_id from licence_all n where licence_matches(n.licences, p_licence)))),
+    page as (
+        select f.p from found f
+        order by (f.p).ecosystem, (f.p).namespace, (f.p).name, (f.p).distro
+        limit p_limit offset p_offset),
+    stats as (
+        select (g.p).id as package_id, count(distinct i.package_version_id) as versions, count(distinct x.ci_id) as items,
+               (array_agg(distinct l order by l) filter (where l is not null))[1:50] as licences
+        from page g
+        join software_item i on i.package_id = (g.p).id
+        join list_ci x on x.list_id = i.list_id
+        join cmdb.ci c on c.id = x.ci_id and c.deleted_at is null
+        left join lateral unnest(i.licences) l on true
+        group by (g.p).id)
+    select jsonb_build_object(
+        'total', (select count(*) from found), 'limit', p_limit, 'offset', p_offset,
+        'items', (select coalesce(jsonb_agg(package_json(g.p) || jsonb_build_object(
+                                                'versions', s.versions, 'items', s.items,
+                                                'licences', coalesce(to_jsonb(s.licences), '[]'))
+                                            order by (g.p).ecosystem, (g.p).namespace, (g.p).name, (g.p).distro),
+                                   '[]')
+                  from page g
+                  join stats s on s.package_id = (g.p).id))
+$$;
