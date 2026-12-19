@@ -44,7 +44,7 @@ screens, and the user guides (p7s15) are on hold. The first on-premises installa
 | p9s2 | done | #249, #250 | Part 1: seed and report. Part 2: CVE list, SPOF report (233 s to about 8 s), software list fixed. Datacenter walk still 1 to 2 s, see docs/sizing.md |
 | p9s3 | done | #252 | review and mock-ups; the owner answered "All as recommended" on 2026-12-19 |
 | p9s4 | in progress | | three parts: (1) pages for `relationships` and `impact`, (2) the short first view and "Print everything", (3) tabs without a flash |
-| p9s19 | in progress | | faster walk of the links (single points of failure, datacenter impact and graph) |
+| p9s19 | in progress | `perf/p9s19-walk` | migration 0092: datacenter impact 2.1 s to 1.3 s, graph 1.4 s to 0.7 s, single points of failure 8 s to 1.9 s. Left, after p9s4 part 1: counts and criticality without paths (0.6 s, goal 0.3 s), then a cheaper `ha_eval` |
 | p9s5 to p9s18 | open | | usability, see [phase9-usability.md](design/phase9-usability.md) |
 | Connector lab | done | #205 | outside phase 7; three follow-up tasks are open in the openspec change `add-connector-lab` |
 
