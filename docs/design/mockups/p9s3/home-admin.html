@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home · Cairn (mock-up p9s3)</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<a class="c-skip-link" href="#main">Skip to content</a>
+<div class="m-mockbar">
+  <span>Mock-up of step p9s3. Not the product.</span>
+  <a href="index.html">All mock-ups</a>
+  <span>Signed in as an administrator</span>
+  <fieldset>
+    <legend>Theme</legend>
+    <label><input type="radio" name="m-theme" id="m-theme-light" checked> Light</label>
+    <label><input type="radio" name="m-theme" id="m-theme-dark"> Dark</label>
+  </fieldset>
+</div>
+<div class="c-shell">
+  <nav class="c-sidenav" aria-label="Main"><div class="c-sidenav__inner">
+    <a class="c-sidenav__brand" href="index.html"><svg class="c-sidenav__mark" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="19.2" rx="9.2" ry="3"/><ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5"/><ellipse cx="12.7" cy="7.4" rx="4.4" ry="2"/><ellipse cx="11.9" cy="3" rx="2.3" ry="1.5"/></svg>Cairn</a>
+    <div class="c-sidenav__body">
+      <ul class="c-nav__list">
+        <li><a class="c-nav__link" href="home-admin.html" aria-current="page">Home</a></li>
+        <li><a class="c-nav__link" href="item-list.html">Configuration items</a></li>
+      </ul>
+      <details class="c-nav__group" open><summary>Inventory</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="#">Locations</a></li>
+        <li><a class="c-nav__link" href="#">Software</a></li>
+        <li><a class="c-nav__link" href="#">Product models</a></li>
+        <li><a class="c-nav__link" href="#">Templates</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>Security</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="cve-list.html">Vulnerabilities</a></li>
+        <li><a class="c-nav__link" href="#">Patches</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>People</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="#">Organizations</a></li>
+        <li><a class="c-nav__link" href="#">Teams</a></li>
+        <li><a class="c-nav__link" href="#">People</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>Reports</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="dashboard.html">Dashboards</a></li>
+        <li><a class="c-nav__link" href="#">Data quality</a></li>
+        <li><a class="c-nav__link" href="#">End of support</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>Sources</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="#">Sources</a></li>
+        <li><a class="c-nav__link" href="#">Sync runs</a></li>
+        <li><a class="c-nav__link" href="#">Import</a></li>
+      </ul></details>
+    </div>
+    <div class="c-sidenav__foot"><a class="c-nav__link" href="#">Administration</a></div>
+  </div></nav>
+  <header class="c-topbar">
+    <button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Navigation"><i class="m-ico m-ico--panel" aria-hidden="true"></i></button>
+    <div class="c-topbar__search"><i class="m-ico m-ico--search" aria-hidden="true"></i><input class="c-input" type="search" aria-label="Find an item" placeholder="Find an item, a CVE, a page…"></div>
+    <div class="c-topbar__end">
+      <button class="c-btn" type="button" aria-label="Organizations: all"><i class="m-ico m-ico--building" aria-hidden="true"></i><span class="m-scope__text">All organizations</span></button>
+      <button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Past date"><i class="m-ico m-ico--calendar" aria-hidden="true"></i></button>
+      <button class="c-btn c-btn--quiet" type="button" aria-label="Notifications: 5 unread"><i class="m-ico m-ico--bell" aria-hidden="true"></i><span class="u-num">5</span></button>
+      <button class="c-btn" type="button">Display <i class="m-ico m-ico--down" aria-hidden="true"></i></button>
+      <span class="m-user">Ana Birch <span class="m-user__role">admin</span></span>
+      <button class="c-btn" type="button">Sign out</button>
+    </div>
+  </header>
+  <main class="c-main" id="main">
+    <div class="c-page c-page--detail">
+      <header class="c-page-header">
+        <div class="c-page-header__row">
+          <div class="c-page-header__title">
+            <h1>Home</h1>
+            <p class="c-page-header__meta"><span>49,946 items from 6 sources</span><span>Last change 2026-12-19 02:36</span></p>
+          </div>
+        </div>
+      </header>
+
+      <section class="c-section" aria-labelledby="h-needs">
+        <div class="c-section__head"><h2 id="h-needs">Needs you <span class="c-section__count">6</span></h2></div>
+        <ul class="m-todo">
+          <li>
+            <div class="m-todo__text">
+              <span class="m-todo__what">One run stopped before it changed anything.</span>
+              <span class="m-todo__why">vcenter-dc1, 2026-12-19 02:10. It would have retired 1,204 items; the safety stop is 500.</span>
+            </div>
+            <div class="m-todo__actions"><a class="c-btn" href="#">Open the run</a></div>
+          </li>
+          <li>
+            <div class="m-todo__text">
+              <span class="m-todo__what">2 sources have had no successful run for 3 days.</span>
+              <span class="m-todo__why">hyperv-dc2 (last on 2026-12-16 02:10) and active-directory (last on 2026-12-16 03:00).</span>
+            </div>
+            <div class="m-todo__actions"><a class="c-btn" href="#">Open the sources</a></div>
+          </li>
+          <li>
+            <div class="m-todo__text">
+              <span class="m-todo__what">No vulnerability feed has been imported.</span>
+              <span class="m-todo__why">The pages of Security cannot say which vulnerabilities are known to be exploited.</span>
+            </div>
+            <div class="m-todo__actions"><a class="c-btn" href="#">Open the feeds</a></div>
+          </li>
+          <li>
+            <div class="m-todo__text">
+              <span class="m-todo__what">One job failed.</span>
+              <span class="m-todo__why">"Reach of the vulnerabilities", 2026-12-19 04:00.</span>
+            </div>
+            <div class="m-todo__actions"><a class="c-btn" href="#">Open the jobs</a></div>
+          </li>
+          <li>
+            <div class="m-todo__text">
+              <span class="m-todo__what">179 records wait for a decision.</span>
+              <span class="m-todo__why">137 to review, 42 to link to an item.</span>
+            </div>
+            <div class="m-todo__actions"><a class="c-btn" href="#">Review</a><a class="c-btn" href="#">Link</a></div>
+          </li>
+        </ul>
+        <p><a href="#">1 more: 12 possible duplicates</a></p>
+      </section>
+
+      <section class="c-section" aria-labelledby="h-sources">
+        <div class="c-section__head"><h2 id="h-sources">Sources <span class="c-section__count">6</span></h2><p class="c-section__end"><a href="#">All sources</a></p></div>
+        <div class="c-table-wrap">
+          <table class="c-table">
+            <caption class="u-sr-only">The sources, with their last successful run and what they feed</caption>
+            <thead>
+              <tr>
+                <th scope="col">Source</th>
+                <th scope="col" class="m-w170">Last successful run</th>
+                <th scope="col" class="m-w110 is-num">Items</th>
+                <th scope="col" class="m-w240">State</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><a class="c-table__primary" href="#">vcenter-dc1</a></th>
+                <td class="u-num">2026-12-18 02:10</td>
+                <td class="is-num">26,483</td>
+                <td><span class="c-pill"><i class="m-ico m-ico--error" aria-hidden="true"></i>Stopped by the safety stop</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><a class="c-table__primary" href="#">hyperv-dc2</a></th>
+                <td class="u-num">2026-12-16 02:10</td>
+                <td class="is-num">4,117</td>
+                <td><span class="c-pill c-pill--warning"><i class="m-ico m-ico--alert" aria-hidden="true"></i>Late by 3 days</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><a class="c-table__primary" href="#">active-directory</a></th>
+                <td class="u-num">2026-12-16 03:00</td>
+                <td class="is-num u-muted">208 people</td>
+                <td><span class="c-pill c-pill--warning"><i class="m-ico m-ico--alert" aria-hidden="true"></i>Late by 3 days</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><a class="c-table__primary" href="#">openshift-prod</a></th>
+                <td class="u-num">2026-12-19 01:30</td>
+                <td class="is-num">7,504</td>
+                <td>Every night at 01:30</td>
+              </tr>
+              <tr>
+                <th scope="row"><a class="c-table__primary" href="#">sbom-upload</a></th>
+                <td class="u-num">2026-12-19 02:36</td>
+                <td class="is-num">3,000</td>
+                <td>When a file arrives</td>
+              </tr>
+              <tr>
+                <th scope="row"><a class="c-table__primary" href="#">manual-import</a></th>
+                <td class="u-num">2026-12-11 16:42</td>
+                <td class="is-num">5,794</td>
+                <td>Run by hand</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="c-section" aria-labelledby="h-estate">
+        <div class="c-section__head"><h2 id="h-estate">The estate</h2><p class="c-section__end"><a href="dashboard.html">Dashboard "Overview"</a></p></div>
+        <div class="c-tiles">
+          <div class="c-tile"><p class="c-tile__label">Items</p><p class="c-tile__value"><a href="item-list.html">49,946</a></p><p class="c-tile__note">77 retired items not counted</p></div>
+          <div class="c-tile"><p class="c-tile__label">With no criticality</p><p class="c-tile__value"><a href="item-list.html">48,341</a></p></div>
+          <div class="c-tile"><p class="c-tile__label">Past end of support</p><p class="c-tile__value"><a href="item-list.html">3,331</a></p></div>
+          <div class="c-tile"><p class="c-tile__label">Data quality errors</p><p class="c-tile__value"><a href="#">3,534</a></p><p class="c-tile__note">At the run of 2026-12-19</p></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="m-notes" aria-labelledby="h-notes">
+      <h2 id="h-notes">Notes for the owner (not part of the screen)</h2>
+      <p>The other states of this screen:</p>
+      <div class="m-states">
+        <div class="m-state">
+          <h3>Nothing needs a person</h3>
+          <p>Nothing needs you. Every source ran in the last 24 hours.</p>
+        </div>
+        <div class="m-state">
+          <h3>Empty: no source yet</h3>
+          <div class="c-empty">
+            <p>Cairn has no source yet, so it holds only what people type.</p>
+            <a class="c-btn" href="#">Add a source</a>
+          </div>
+        </div>
+        <div class="m-state">
+          <h3>Loading: shown only after 300 ms, in the place of each block</h3>
+          <span class="c-skeleton" style="width: 70%"></span><span class="c-skeleton" style="width: 55%"></span><span class="c-skeleton" style="width: 62%"></span>
+        </div>
+        <div class="m-state">
+          <h3>Error: one block fails, the others stay</h3>
+          <div class="c-message c-message--error" role="alert">
+            <i class="m-ico m-ico--error" aria-hidden="true"></i>
+            <div><p class="c-message__title">The state of the sources could not be loaded.</p></div>
+            <div class="c-message__actions"><button class="c-btn c-btn--sm" type="button">Try again</button></div>
+          </div>
+        </div>
+      </div>
+      <ul>
+        <li>Example data: the sources and their numbers, the person, the six lines of "Needs you". The seed has only three sources and none is late. The four numbers of "The estate" are from the seed.</li>
+        <li>"Needs you" shows five lines at most, the most urgent first, then one link for the rest.</li>
+        <li>A source that works has no badge: its schedule is plain text. Only a source that needs a person has one.</li>
+        <li>"To do" and "Search" are no longer links of the navigation: this page holds the first, the item list holds the second.</li>
+        <li>Starred dashboards and starred searches are drawn only when the person starred one.</li>
+      </ul>
+    </aside>
+  </main>
+</div>
+</body>
+</html>

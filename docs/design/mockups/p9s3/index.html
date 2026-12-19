@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock-ups of step p9s3 · Cairn</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<div class="m-mockbar">
+  <span>Mock-ups of step p9s3. Not the product.</span>
+  <fieldset>
+    <legend>Theme</legend>
+    <label><input type="radio" name="m-theme" id="m-theme-light" checked> Light</label>
+    <label><input type="radio" name="m-theme" id="m-theme-dark"> Dark</label>
+  </fieldset>
+</div>
+<main class="m-index">
+  <h1>Mock-ups of the main screens (step p9s3)</h1>
+  <p>These pages show what each main screen could look like with 50,000 items. They are static: links between them work, most buttons do nothing. Nothing is built before the owner answers. The reasons are in <a href="../../phase9-screen-review.md">phase9-screen-review.md</a>.</p>
+  <p>Names and class counts come from the scale seed. Other numbers are examples in the same shape; each page says which ones under "Notes for the owner". Look at each page at 1440 px first, then at 1024 px and 1920 px, in light and in dark.</p>
+
+  <h2>Screens</h2>
+  <dl>
+    <dt><a href="home-product-owner.html">My applications: the home of a product owner</a></dt>
+    <dd>The page starts with the few things to check, one question and one button each, then the person's applications. The number tiles, the second list of the same items and the list of recent changes are gone from the first view.</dd>
+    <dt><a href="home-admin.html">Home of an administrator</a></dt>
+    <dd>The page starts with what needs a person (a stopped run, a late source, a failed job), then one line per source. Empty blocks such as "Starred searches" are not drawn.</dd>
+    <dt><a href="item-list.html">Configuration items</a></dt>
+    <dd>One search field and two filters stay visible, the rest is behind "Filters". With no search the list shows groups by class with their counts; the rows come after a choice. Names are cut in the middle, and only when the column is full.</dd>
+    <dt><a href="item-application.html">An application</a></dt>
+    <dd>The first view answers four questions: what it is, who owns it, what is wrong, what depends on it. No "All sections" tab, no empty section, no SBOM form. The Activity tab has a time line of the changes.</dd>
+    <dt><a href="item-datacenter.html">A datacenter</a></dt>
+    <dd>A container shows counts by class and by room, with links to the list. It never lists the 7,371 items it holds. One import is one line of history, not 7,371.</dd>
+    <dt><a href="cve-list.html">Vulnerabilities</a></dt>
+    <dd>The reason of each row is split in columns that line up, so the numbers can be compared. The check boxes sit next to their words. A second view lists the upgrades that close the most.</dd>
+    <dt><a href="cve.html">One vulnerability</a></dt>
+    <dd>The page starts with what to do and who must act, by team. Each long list shows its first rows and its total. The page is about two screens high instead of ten.</dd>
+    <dt><a href="dashboard.html">Dashboard "Overview"</a></dt>
+    <dd>Bars are drawn as plain rows, so the text keeps one size and a long label wraps instead of going over its neighbour. Every panel counts the same set of items, and each bar is a link.</dd>
+  </dl>
+
+  <h2>What the pages cannot show</h2>
+  <ul>
+    <li>A change of tab without a flash: the old content stays until the new one is ready. Here a tab changes at once.</li>
+    <li>Tabs are radio buttons in these pages, to work without script. In the product they stay links with an address.</li>
+    <li>Menus ("More", "Filters", "Display") do not open.</li>
+  </ul>
+</main>
+</body>
+</html>

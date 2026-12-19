@@ -2,7 +2,7 @@
 
 This file replaces the long memory of the Cowork threads. Every session reads it first.
 Update it at the end of each step (the `feature-step` skill does it).
-The full plan is in [roadmap.md](roadmap.md). Last update: 2026-12-18. `(?)` means "not sure, ask the owner".
+The full plan is in [roadmap.md](roadmap.md). Last update: 2026-12-19. `(?)` means "not sure, ask the owner".
 
 ## Current phase
 
@@ -42,7 +42,7 @@ screens, and the user guides (p7s15) are on hold. The first on-premises installa
 | p7s15 | on hold | | user guide: the product will still change a lot (owner, 2026-12-18) |
 | p9s1 | done | #234, #236, #238 | fixes before the first installation, three parts |
 | p9s2 | done | #249, #250 | Part 1: seed and report. Part 2: CVE list, SPOF report (233 s to about 8 s), software list fixed. Datacenter walk still 1 to 2 s, see docs/sizing.md |
-| p9s3 | in progress | `docs/p9s3-screen-review` | captures of every screen at 50,000 items, then mock-ups for the owner |
+| p9s3 | in progress | `docs/p9s3-screen-review` | review and mock-ups written, waiting for the owner on the six questions of [phase9-screen-review.md](design/phase9-screen-review.md) |
 | p9s4 to p9s16 | open | | usability, see [phase9-usability.md](design/phase9-usability.md) |
 | Connector lab | done | #205 | outside phase 7; three follow-up tasks are open in the openspec change `add-connector-lab` |
 

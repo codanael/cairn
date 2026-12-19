@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>demo-big-app-2271-metering · Cairn (mock-up p9s3)</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<a class="c-skip-link" href="#main">Skip to content</a>
+<div class="m-mockbar">
+  <span>Mock-up of step p9s3. Not the product.</span>
+  <a href="index.html">All mock-ups</a>
+  <span>Signed in as the product owner of this application</span>
+  <fieldset>
+    <legend>Theme</legend>
+    <label><input type="radio" name="m-theme" id="m-theme-light" checked> Light</label>
+    <label><input type="radio" name="m-theme" id="m-theme-dark"> Dark</label>
+  </fieldset>
+</div>
+<div class="c-shell">
+  <nav class="c-sidenav" aria-label="Main"><div class="c-sidenav__inner">
+    <a class="c-sidenav__brand" href="index.html"><svg class="c-sidenav__mark" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="19.2" rx="9.2" ry="3"/><ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5"/><ellipse cx="12.7" cy="7.4" rx="4.4" ry="2"/><ellipse cx="11.9" cy="3" rx="2.3" ry="1.5"/></svg>Cairn</a>
+    <div class="c-sidenav__body">
+      <ul class="c-nav__list">
+        <li><a class="c-nav__link" href="home-product-owner.html" aria-current="page">My applications</a></li>
+        <li><a class="c-nav__link" href="item-list.html">Configuration items</a></li>
+        <li><a class="c-nav__link" href="cve-list.html">Vulnerabilities</a></li>
+        <li><a class="c-nav__link" href="dashboard.html">Dashboards</a></li>
+      </ul>
+    </div>
+    <div class="c-sidenav__foot"><div class="c-switch-row"><button class="c-switch" type="button" role="switch" aria-checked="false" aria-label="All pages"></button><span>All pages</span><span class="u-muted u-small">Off</span></div></div>
+  </div></nav>
+  <header class="c-topbar">
+    <button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Navigation"><i class="m-ico m-ico--panel" aria-hidden="true"></i></button>
+    <div class="c-topbar__search"><i class="m-ico m-ico--search" aria-hidden="true"></i><input class="c-input" type="search" aria-label="Find an item" placeholder="Find an item, a CVE, a page…"></div>
+    <div class="c-topbar__end">
+      <button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Past date"><i class="m-ico m-ico--calendar" aria-hidden="true"></i></button>
+      <button class="c-btn c-btn--quiet" type="button" aria-label="Notifications: 2 unread"><i class="m-ico m-ico--bell" aria-hidden="true"></i><span class="u-num">2</span></button>
+      <button class="c-btn" type="button">Display <i class="m-ico m-ico--down" aria-hidden="true"></i></button>
+      <span class="m-user">Omar Juniper <span class="m-user__role">product-owner</span></span>
+      <button class="c-btn" type="button">Sign out</button>
+    </div>
+  </header>
+  <main class="c-main" id="main">
+    <div class="c-page c-page--detail">
+      <header class="c-page-header c-page-header--tabs">
+        <a class="c-back" href="home-product-owner.html">My applications</a>
+        <div class="c-page-header__row">
+          <div class="c-page-header__title">
+            <h1>demo-big-app-2271-metering</h1>
+            <p class="c-page-header__meta"><span>Application</span><span>Demo Team 07</span></p>
+          </div>
+          <div class="c-page-header__actions">
+            <button class="c-btn" type="button">More <i class="m-ico m-ico--down" aria-hidden="true"></i></button>
+            <a class="c-btn c-btn--primary" href="#">Edit</a>
+          </div>
+        </div>
+      </header>
+
+      <div class="m-tabset">
+        <input class="m-tabset__r u-sr-only" type="radio" name="tab" id="tab-overview" checked>
+        <input class="m-tabset__r u-sr-only" type="radio" name="tab" id="tab-relations">
+        <input class="m-tabset__r u-sr-only" type="radio" name="tab" id="tab-security">
+        <input class="m-tabset__r u-sr-only" type="radio" name="tab" id="tab-sources">
+        <input class="m-tabset__r u-sr-only" type="radio" name="tab" id="tab-activity">
+        <div class="c-tabs">
+          <label class="c-tab" for="tab-overview">Overview</label>
+          <label class="c-tab" for="tab-relations">Relations <span class="c-tab__count">20</span></label>
+          <label class="c-tab" for="tab-security">Security <span class="c-tab__count">725</span></label>
+          <label class="c-tab" for="tab-sources">Sources</label>
+          <label class="c-tab" for="tab-activity">Activity</label>
+        </div>
+
+        <!-- Overview -->
+        <section class="m-tabpanel" aria-label="Overview">
+          <div class="c-detail">
+            <aside class="c-detail__side" aria-label="Key facts">
+              <dl class="m-facts">
+                <div><dt>Owner</dt><dd><a href="#">Omar Juniper</a><button class="c-btn c-btn--quiet c-btn--icon c-btn--sm" type="button" aria-label="Change the owner"><i class="m-ico m-ico--pencil" aria-hidden="true"></i></button></dd></div>
+                <div><dt>Support team</dt><dd><a href="#">Demo Team 07 Run</a><button class="c-btn c-btn--quiet c-btn--icon c-btn--sm" type="button" aria-label="Change the support team"><i class="m-ico m-ico--pencil" aria-hidden="true"></i></button></dd></div>
+                <div><dt>Criticality</dt><dd><span class="c-crit" data-level="3"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">High</span></span><button class="c-btn c-btn--quiet c-btn--icon c-btn--sm" type="button" aria-label="Change the criticality"><i class="m-ico m-ico--pencil" aria-hidden="true"></i></button></dd></div>
+                <div><dt>Lifecycle</dt><dd>Active<button class="c-btn c-btn--quiet c-btn--icon c-btn--sm" type="button" aria-label="Change the lifecycle"><i class="m-ico m-ico--pencil" aria-hidden="true"></i></button></dd></div>
+                <div><dt>Organization</dt><dd><a href="#">Demo Team 07</a></dd></div>
+                <div><dt>Last check</dt><dd>2026-10-21, by Omar Juniper</dd></div>
+                <div><dt>Last change</dt><dd>2026-12-18, by Omar Juniper</dd></div>
+              </dl>
+            </aside>
+            <div class="c-detail__main">
+              <section class="c-section" aria-labelledby="h-check">
+                <div class="c-section__head"><h2 id="h-check">To check <span class="c-section__count">2</span></h2></div>
+                <ul class="m-todo">
+                  <li>
+                    <div class="m-todo__text">
+                      <span class="m-todo__what">12 vulnerabilities on demo-big-app-2271-metering-prod reach a critical service.</span>
+                      <span class="m-todo__why">The most urgent is CVE-2090-002540. An upgrade of kit-0 to 1.5 closes it.</span>
+                    </div>
+                    <div class="m-todo__actions"><a class="c-btn" href="cve.html">See the 12</a></div>
+                  </li>
+                  <li>
+                    <div class="m-todo__text">
+                      <span class="m-todo__what">Do these 2 servers run this application?</span>
+                      <span class="m-todo__why">demo-big-vm-12271 and demo-big-vm-15271. They are in the same folder as the servers of demo-big-app-2271-metering-prod.</span>
+                    </div>
+                    <div class="m-todo__actions"><button class="c-btn" type="button">Yes, both</button><button class="c-btn" type="button">One by one</button><button class="c-btn" type="button">No</button></div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="c-section" aria-labelledby="h-runs">
+                <div class="c-section__head"><h2 id="h-runs">Runs on <span class="c-section__count">3 environments</span></h2></div>
+                <div class="c-table-wrap">
+                  <table class="c-table">
+                    <caption class="u-sr-only">The environments of this application and what they run on</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Environment</th>
+                        <th scope="col" class="m-w90 is-num">Servers</th>
+                        <th scope="col" class="m-w110 is-num">Databases</th>
+                        <th scope="col" class="m-w170 is-num">Open vulnerabilities</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-app-2271-metering-prod"><span class="m-mid__a">demo-big-app-2271-metering</span><span class="m-mid__b">-prod</span></a></th>
+                        <td class="is-num"><a href="item-list.html">6</a></td><td class="is-num"><a href="item-list.html">2</a></td><td class="is-num"><a href="cve-list.html">725</a></td>
+                      </tr>
+                      <tr>
+                        <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-app-2271-metering-test"><span class="m-mid__a">demo-big-app-2271-metering</span><span class="m-mid__b">-test</span></a></th>
+                        <td class="is-num"><a href="item-list.html">2</a></td><td class="is-num"><a href="item-list.html">1</a></td><td class="is-num u-muted">Not checked</td>
+                      </tr>
+                      <tr>
+                        <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-app-2271-metering-dev"><span class="m-mid__a">demo-big-app-2271-metering</span><span class="m-mid__b">-dev</span></a></th>
+                        <td class="is-num"><a href="item-list.html">2</a></td><td class="is-num"><a href="item-list.html">1</a></td><td class="is-num u-muted">Not checked</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p class="u-muted u-small">"Not checked": no source gave the list of libraries of this environment.</p>
+              </section>
+
+              <section class="c-section" aria-labelledby="h-stops">
+                <div class="c-section__head"><h2 id="h-stops">If it stops <span class="c-section__count">3 business services</span></h2></div>
+                <div class="c-table-wrap">
+                  <table class="c-table">
+                    <caption class="u-sr-only">Business services that stop or are degraded if this application stops</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Business service</th>
+                        <th scope="col" class="m-w110">Criticality</th>
+                        <th scope="col" class="m-w150 m-wide">Owner</th>
+                        <th scope="col" class="m-w110">Effect</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-svc-0940-document-archive"><span class="m-mid__a">demo-big-svc-0940-document</span><span class="m-mid__b">-archive</span></a></th>
+                        <td><span class="c-crit" data-level="4"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Critical</span></span></td>
+                        <td class="m-wide">Bea Elm</td><td>Down</td>
+                      </tr>
+                      <tr>
+                        <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-svc-0770-payments"><span class="m-mid__a">demo-big-svc-0770</span><span class="m-mid__b">-payments</span></a></th>
+                        <td><span class="c-crit" data-level="3"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">High</span></span></td>
+                        <td class="m-wide u-muted">None</td><td>Degraded</td>
+                      </tr>
+                      <tr>
+                        <th scope="row"><a class="m-mid c-table__primary" href="#" title="demo-big-svc-0020-fleet-planning"><span class="m-mid__a">demo-big-svc-0020-fleet</span><span class="m-mid__b">-planning</span></a></th>
+                        <td><span class="c-crit" data-level="1"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Low</span></span></td>
+                        <td class="m-wide">Bea Elm</td><td>Down</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- Relations -->
+        <section class="m-tabpanel" aria-label="Relations">
+          <p class="m-lead">3 environments run on 10 virtual machines and 4 database instances. 3 business services use this application.</p>
+          <div class="m-toolbar" style="margin: 16px 0 24px">
+            <button class="c-btn" type="button">Add a relationship</button>
+            <button class="c-btn" type="button">Change or remove</button>
+            <button class="c-btn" type="button">Show the graph (20 items)</button>
+            <a href="#">What does this need?</a>
+          </div>
+          <section class="c-section" aria-labelledby="h-rel-1">
+            <div class="c-section__head"><h2 id="h-rel-1">contains <span class="c-section__count">3</span></h2></div>
+            <ul class="m-rows">
+              <li><a class="m-mid" href="#" title="demo-big-app-2271-metering-prod"><span class="m-mid__a">demo-big-app-2271-metering</span><span class="m-mid__b">-prod</span></a><span class="u-muted">Application instance</span></li>
+              <li><a class="m-mid" href="#" title="demo-big-app-2271-metering-test"><span class="m-mid__a">demo-big-app-2271-metering</span><span class="m-mid__b">-test</span></a><span class="u-muted">Application instance</span></li>
+              <li><a class="m-mid" href="#" title="demo-big-app-2271-metering-dev"><span class="m-mid__a">demo-big-app-2271-metering</span><span class="m-mid__b">-dev</span></a><span class="u-muted">Application instance</span></li>
+            </ul>
+          </section>
+          <section class="c-section" aria-labelledby="h-rel-2">
+            <div class="c-section__head"><h2 id="h-rel-2">is used by <span class="c-section__count">3</span></h2></div>
+            <ul class="m-rows">
+              <li><a class="m-mid" href="#" title="demo-big-svc-0940-document-archive"><span class="m-mid__a">demo-big-svc-0940-document</span><span class="m-mid__b">-archive</span></a><span class="u-muted">Business service</span></li>
+              <li><a class="m-mid" href="#" title="demo-big-svc-0770-payments"><span class="m-mid__a">demo-big-svc-0770</span><span class="m-mid__b">-payments</span></a><span class="u-muted">Business service</span></li>
+              <li><a class="m-mid" href="#" title="demo-big-svc-0020-fleet-planning"><span class="m-mid__a">demo-big-svc-0020-fleet</span><span class="m-mid__b">-planning</span></a><span class="u-muted">Business service</span></li>
+            </ul>
+          </section>
+          <section class="c-section" aria-labelledby="h-rel-3">
+            <div class="c-section__head"><h2 id="h-rel-3">needs, through its environments <span class="c-section__count">14</span></h2><p class="c-section__end"><a href="item-list.html">All 14 in the list</a></p></div>
+            <ul class="m-rows">
+              <li><a class="m-mid" href="#" title="demo-big-vm-02271"><span class="m-mid__a">demo-big-vm</span><span class="m-mid__b">-02271</span></a><span class="u-muted">Virtual machine</span></li>
+              <li><a class="m-mid" href="#" title="demo-big-vm-05271"><span class="m-mid__a">demo-big-vm</span><span class="m-mid__b">-05271</span></a><span class="u-muted">Virtual machine</span></li>
+              <li><a class="m-mid" href="#" title="demo-big-vm-08271"><span class="m-mid__a">demo-big-vm</span><span class="m-mid__b">-08271</span></a><span class="u-muted">Virtual machine</span></li>
+              <li><a class="m-mid" href="#" title="demo-big-db-02271-metering-primary"><span class="m-mid__a">demo-big-db-02271-metering</span><span class="m-mid__b">-primary</span></a><span class="u-muted">Database instance</span></li>
+              <li><a class="m-mid" href="#" title="demo-big-db-02271-metering-replica"><span class="m-mid__a">demo-big-db-02271-metering</span><span class="m-mid__b">-replica</span></a><span class="u-muted">Database instance</span></li>
+            </ul>
+          </section>
+        </section>
+
+        <!-- Security -->
+        <section class="m-tabpanel" aria-label="Security">
+          <p class="m-lead">725 open vulnerabilities, all on demo-big-app-2271-metering-prod. 12 reach a critical service.</p>
+          <section class="c-section" aria-labelledby="h-sec-1" style="margin-top: 24px">
+            <div class="c-section__head"><h2 id="h-sec-1">Most urgent <span class="c-section__count">5 of 725</span></h2><p class="c-section__end"><a href="cve-list.html">All 725 in Vulnerabilities</a></p></div>
+            <div class="c-table-wrap">
+              <table class="c-table">
+                <caption class="u-sr-only">The most urgent open vulnerabilities of this application</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="m-w170">Vulnerability</th>
+                    <th scope="col">Closed by</th>
+                    <th scope="col" class="m-w170">Reaches</th>
+                    <th scope="col" class="m-w110 m-wide">Since</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row"><a class="u-mono" href="cve.html">CVE-2090-002540</a></th><td>kit-0 1.5</td><td><span class="c-crit" data-level="4"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Critical service</span></span></td><td class="m-wide u-num">2026-12-19</td></tr>
+                  <tr><th scope="row"><a class="u-mono" href="cve.html">CVE-2090-005660</a></th><td>kit-0 1.5</td><td><span class="c-crit" data-level="4"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Critical service</span></span></td><td class="m-wide u-num">2026-12-19</td></tr>
+                  <tr><th scope="row"><a class="u-mono" href="cve.html">CVE-2090-008780</a></th><td>kit-0 1.5</td><td><span class="c-crit" data-level="4"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Critical service</span></span></td><td class="m-wide u-num">2026-12-19</td></tr>
+                  <tr><th scope="row"><a class="u-mono" href="cve.html">CVE-2090-000920</a></th><td>bridge-10050 2.4.1</td><td><span class="c-crit" data-level="4"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Critical service</span></span></td><td class="m-wide u-num">2026-12-19</td></tr>
+                  <tr><th scope="row"><a class="u-mono" href="cve.html">CVE-2090-004040</a></th><td>bridge-10050 2.4.1</td><td><span class="c-crit" data-level="4"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Critical service</span></span></td><td class="m-wide u-num">2026-12-19</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section class="c-section" aria-labelledby="h-sec-2">
+            <div class="c-section__head"><h2 id="h-sec-2">Upgrades that close the most <span class="c-section__count">3 of 41</span></h2><p class="c-section__end"><a href="#">All 41 upgrades</a></p></div>
+            <div class="c-table-wrap">
+              <table class="c-table">
+                <caption class="u-sr-only">The upgrades that close the most vulnerabilities of this application</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Package</th>
+                    <th scope="col" class="m-w110">From</th>
+                    <th scope="col" class="m-w110">To</th>
+                    <th scope="col" class="m-w170 is-num">Vulnerabilities closed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row"><span class="m-mid u-mono" title="pkg:maven/org.demo.core/kit-0"><span class="m-mid__a">pkg:maven/org.demo.core</span><span class="m-mid__b">/kit-0</span></span></th><td class="u-mono">1.3</td><td class="u-mono">1.5</td><td class="is-num">412</td></tr>
+                  <tr><th scope="row"><span class="m-mid u-mono" title="pkg:maven/org.demo.core/bridge-10050"><span class="m-mid__a">pkg:maven/org.demo.core</span><span class="m-mid__b">/bridge-10050</span></span></th><td class="u-mono">2.1.0</td><td class="u-mono">2.4.1</td><td class="is-num">201</td></tr>
+                  <tr><th scope="row"><span class="m-mid u-mono" title="pkg:maven/org.demo.platform.messaging/relay-client-20310"><span class="m-mid__a">pkg:maven/org.demo.platform.messaging</span><span class="m-mid__b">/relay-client-20310</span></span></th><td class="u-mono">4.0.2</td><td class="u-mono">4.0.9</td><td class="is-num">77</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section class="c-section" aria-labelledby="h-sec-3">
+            <div class="c-section__head"><h2 id="h-sec-3">Software <span class="c-section__count">312 libraries</span></h2><p class="c-section__end"><a href="#">All 312</a></p></div>
+            <p>From the list of 2026-12-18 23:40, given by the source sbom-upload. 41 components have no package address, so they are not checked.</p>
+            <div class="c-field" style="max-width: 320px">
+              <label class="c-field__label" for="f-lib">Find a library</label>
+              <input class="c-input" id="f-lib" type="search" placeholder="Part of a name">
+            </div>
+          </section>
+        </section>
+
+        <!-- Sources -->
+        <section class="m-tabpanel" aria-label="Sources">
+          <p class="m-lead">No two sources disagree about this application. Three values were set by hand.</p>
+          <section class="c-section" aria-labelledby="h-src-1" style="margin-top: 24px">
+            <div class="c-section__head"><h2 id="h-src-1">Values set by hand</h2></div>
+            <div class="c-table-wrap">
+              <table class="c-table">
+                <caption class="u-sr-only">Where the values of this application come from</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="m-w150">Field</th>
+                    <th scope="col">Value</th>
+                    <th scope="col" class="m-w200">Set by</th>
+                    <th scope="col" class="m-w110">Since</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Name</th><td>demo-big-app-2271-metering</td><td>demo-data</td><td class="u-num">2026-12-19</td></tr>
+                  <tr><th scope="row">Criticality</th><td>High</td><td>Omar Juniper</td><td class="u-num">2026-12-18</td></tr>
+                  <tr><th scope="row">Support team</th><td>Demo Team 07 Run</td><td>Omar Juniper</td><td class="u-num">2026-12-18</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section class="c-section" aria-labelledby="h-src-2">
+            <div class="c-section__head"><h2 id="h-src-2">Records of the sources <span class="c-section__count">1</span></h2></div>
+            <p>sbom-upload: the list of 312 libraries of demo-big-app-2271-metering-prod, received on 2026-12-18 23:40.</p>
+          </section>
+        </section>
+
+        <!-- Activity -->
+        <section class="m-tabpanel" aria-label="Activity">
+          <section class="c-section" aria-labelledby="h-act-1">
+            <div class="c-section__head"><h2 id="h-act-1">Changes in 2026 <span class="c-section__count">17</span></h2><p class="c-section__end"><a href="#">2025</a></p></div>
+            <ol class="m-months" aria-label="Months of 2026">
+              <li><span class="m-month"><span>Jan</span><b aria-hidden="true">&nbsp;</b></span></li>
+              <li><a class="m-month" href="#" aria-label="February: 2 changes"><span>Feb</span><b>2</b></a></li>
+              <li><a class="m-month" href="#" aria-label="March: 1 change"><span>Mar</span><b>1</b></a></li>
+              <li><span class="m-month"><span>Apr</span><b aria-hidden="true">&nbsp;</b></span></li>
+              <li><span class="m-month"><span>May</span><b aria-hidden="true">&nbsp;</b></span></li>
+              <li><a class="m-month" href="#" aria-label="June: 4 changes"><span>Jun</span><b>4</b></a></li>
+              <li><span class="m-month"><span>Jul</span><b aria-hidden="true">&nbsp;</b></span></li>
+              <li><a class="m-month" href="#" aria-label="August: 1 change"><span>Aug</span><b>1</b></a></li>
+              <li><span class="m-month"><span>Sep</span><b aria-hidden="true">&nbsp;</b></span></li>
+              <li><a class="m-month" href="#" aria-label="October: 3 changes"><span>Oct</span><b>3</b></a></li>
+              <li><span class="m-month"><span>Nov</span><b aria-hidden="true">&nbsp;</b></span></li>
+              <li><a class="m-month" href="#" aria-current="true" aria-label="December: 6 changes, shown"><span>Dec</span><b>6</b></a></li>
+            </ol>
+            <h3>Days of December with a change</h3>
+            <ol class="m-days">
+              <li><span class="m-day">1</span></li><li><span class="m-day">2</span></li>
+              <li><a class="m-day" href="#" aria-label="3 December: 1 change">3</a></li>
+              <li><span class="m-day">4</span></li><li><span class="m-day">5</span></li><li><span class="m-day">6</span></li><li><span class="m-day">7</span></li><li><span class="m-day">8</span></li><li><span class="m-day">9</span></li><li><span class="m-day">10</span></li>
+              <li><a class="m-day" href="#" aria-label="11 December: 2 changes">11</a></li>
+              <li><span class="m-day">12</span></li><li><span class="m-day">13</span></li><li><span class="m-day">14</span></li><li><span class="m-day">15</span></li><li><span class="m-day">16</span></li><li><span class="m-day">17</span></li>
+              <li><a class="m-day" href="#" aria-current="true" aria-label="18 December: 2 changes, shown">18</a></li>
+              <li><a class="m-day" href="#" aria-label="19 December: 1 change">19</a></li>
+              <li><span class="m-day">20</span></li><li><span class="m-day">21</span></li><li><span class="m-day">22</span></li><li><span class="m-day">23</span></li><li><span class="m-day">24</span></li><li><span class="m-day">25</span></li><li><span class="m-day">26</span></li><li><span class="m-day">27</span></li><li><span class="m-day">28</span></li><li><span class="m-day">29</span></li><li><span class="m-day">30</span></li><li><span class="m-day">31</span></li>
+            </ol>
+            <div class="m-toolbar">
+              <button class="c-btn" type="button">Change before: 11 December</button>
+              <button class="c-btn" type="button">Change after: 19 December</button>
+            </div>
+            <h3>18 December 2026, 14:12, by Omar Juniper</h3>
+            <p class="u-muted">Reason: new support contract.</p>
+            <ul class="m-change">
+              <li>Support team: <span class="m-change__old">Demo Team 07</span> <span class="u-sr-only">became</span> <span class="m-change__new">Demo Team 07 Run</span></li>
+              <li>Criticality: <span class="m-change__old">Medium</span> <span class="u-sr-only">became</span> <span class="m-change__new">High</span></li>
+            </ul>
+            <p><a href="#">See the whole item as it was on 18 December 2026</a></p>
+          </section>
+          <section class="c-section" aria-labelledby="h-act-2">
+            <div class="c-section__head"><h2 id="h-act-2">Notes, files and tickets</h2></div>
+            <p><a href="#">2 notes</a>, <a href="#">1 file</a>, no ticket.</p>
+            <div class="m-toolbar"><button class="c-btn" type="button">Add a note</button><button class="c-btn" type="button">Add a file or a link</button></div>
+          </section>
+        </section>
+      </div>
+    </div>
+
+    <aside class="m-notes" aria-labelledby="h-notes">
+      <h2 id="h-notes">Notes for the owner (not part of the screen)</h2>
+      <p>The other states of this screen:</p>
+      <div class="m-states">
+        <div class="m-state">
+          <h3>Nothing to check: the block is not drawn</h3>
+          <p class="u-muted">The page starts with "Runs on".</p>
+        </div>
+        <div class="m-state">
+          <h3>Empty: a new application with nothing linked</h3>
+          <div class="c-empty">
+            <p>Nothing is linked to this application yet. Cairn proposes servers when a source knows some.</p>
+            <button class="c-btn" type="button">Add an environment</button>
+          </div>
+        </div>
+        <div class="m-state">
+          <h3>Loading a tab: the tab of before stays until the new one is ready. After 300 ms it is dimmed.</h3>
+          <span class="c-skeleton" style="width: 70%"></span><span class="c-skeleton" style="width: 55%"></span>
+        </div>
+        <div class="m-state">
+          <h3>Error: in the place of the block that failed</h3>
+          <div class="c-message c-message--error" role="alert">
+            <i class="m-ico m-ico--error" aria-hidden="true"></i>
+            <div><p class="c-message__title">The vulnerabilities could not be loaded.</p><p>The rest of the page is right.</p></div>
+            <div class="c-message__actions"><button class="c-btn c-btn--sm" type="button">Try again</button></div>
+          </div>
+        </div>
+      </div>
+      <ul>
+        <li>The name is from the seed (its "-prod" instance has 725 open exposures there). The servers, databases, business services, people, dates and the upgrades are examples: the seed has no application with many links.</li>
+        <li>Gone from the first view: the sections "Attributes" and "Identifiers" when they are empty, the table of contacts (owner and support team are in the facts), the last five changes, the tab "All sections" and its line of 15 section links. "More" holds "Print everything", "See at a past date", "Copy" and "Delete".</li>
+        <li>The tab Security has no form to upload an SBOM.</li>
+        <li>Below 1280 px the facts go above the content, so the content keeps the full width.</li>
+        <li>The time line of the tab Activity is a first drawing for step p9s7.</li>
+      </ul>
+    </aside>
+  </main>
+</div>
+</body>
+</html>

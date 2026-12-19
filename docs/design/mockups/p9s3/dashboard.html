@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview · Dashboards · Cairn (mock-up p9s3)</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<a class="c-skip-link" href="#main">Skip to content</a>
+<div class="m-mockbar">
+  <span>Mock-up of step p9s3. Not the product.</span>
+  <a href="index.html">All mock-ups</a>
+  <span>Signed in as an administrator</span>
+  <fieldset>
+    <legend>Theme</legend>
+    <label><input type="radio" name="m-theme" id="m-theme-light" checked> Light</label>
+    <label><input type="radio" name="m-theme" id="m-theme-dark"> Dark</label>
+  </fieldset>
+</div>
+<div class="c-shell">
+  <nav class="c-sidenav" aria-label="Main"><div class="c-sidenav__inner">
+    <a class="c-sidenav__brand" href="index.html"><svg class="c-sidenav__mark" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="19.2" rx="9.2" ry="3"/><ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5"/><ellipse cx="12.7" cy="7.4" rx="4.4" ry="2"/><ellipse cx="11.9" cy="3" rx="2.3" ry="1.5"/></svg>Cairn</a>
+    <div class="c-sidenav__body">
+      <ul class="c-nav__list">
+        <li><a class="c-nav__link" href="home-admin.html">Home</a></li>
+        <li><a class="c-nav__link" href="item-list.html">Configuration items</a></li>
+      </ul>
+      <details class="c-nav__group" open><summary>Inventory</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="#">Locations</a></li>
+        <li><a class="c-nav__link" href="#">Software</a></li>
+        <li><a class="c-nav__link" href="#">Product models</a></li>
+        <li><a class="c-nav__link" href="#">Templates</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>Security</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="cve-list.html">Vulnerabilities</a></li>
+        <li><a class="c-nav__link" href="#">Patches</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>People</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="#">Organizations</a></li>
+        <li><a class="c-nav__link" href="#">Teams</a></li>
+        <li><a class="c-nav__link" href="#">People</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>Reports</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="dashboard.html" aria-current="page">Dashboards</a></li>
+        <li><a class="c-nav__link" href="#">Data quality</a></li>
+        <li><a class="c-nav__link" href="#">End of support</a></li>
+      </ul></details>
+      <details class="c-nav__group" open><summary>Sources</summary><ul class="c-nav__list">
+        <li><a class="c-nav__link" href="#">Sources</a></li>
+        <li><a class="c-nav__link" href="#">Sync runs</a></li>
+        <li><a class="c-nav__link" href="#">Import</a></li>
+      </ul></details>
+    </div>
+    <div class="c-sidenav__foot"><a class="c-nav__link" href="#">Administration</a></div>
+  </div></nav>
+  <header class="c-topbar">
+    <button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Navigation"><i class="m-ico m-ico--panel" aria-hidden="true"></i></button>
+    <div class="c-topbar__search"><i class="m-ico m-ico--search" aria-hidden="true"></i><input class="c-input" type="search" aria-label="Find an item" placeholder="Find an item, a CVE, a page…"></div>
+    <div class="c-topbar__end">
+      <button class="c-btn" type="button" aria-label="Organizations: all"><i class="m-ico m-ico--building" aria-hidden="true"></i><span class="m-scope__text">All organizations</span></button>
+      <button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Past date"><i class="m-ico m-ico--calendar" aria-hidden="true"></i></button>
+      <button class="c-btn c-btn--quiet" type="button" aria-label="Notifications: 5 unread"><i class="m-ico m-ico--bell" aria-hidden="true"></i><span class="u-num">5</span></button>
+      <button class="c-btn" type="button">Display <i class="m-ico m-ico--down" aria-hidden="true"></i></button>
+      <span class="m-user">Ana Birch <span class="m-user__role">admin</span></span>
+      <button class="c-btn" type="button">Sign out</button>
+    </div>
+  </header>
+  <main class="c-main" id="main">
+    <div class="c-page c-page--list">
+      <header class="c-page-header">
+        <a class="c-back" href="#">All dashboards</a>
+        <div class="c-page-header__row">
+          <div class="c-page-header__title">
+            <h1>Overview</h1>
+            <p class="c-page-header__meta"><span>49,946 items</span><span>77 retired items not counted</span><span>Counted on 2026-12-19 at 06:00</span></p>
+          </div>
+          <div class="c-page-header__actions">
+            <button class="c-btn" type="button">More <i class="m-ico m-ico--down" aria-hidden="true"></i></button>
+            <a class="c-btn c-btn--primary" href="#">Edit</a>
+          </div>
+        </div>
+      </header>
+
+      <div class="c-tiles">
+        <div class="c-tile"><span class="c-tile__label">Items</span><a class="c-tile__value" href="item-list.html">49,946</a></div>
+        <div class="c-tile"><span class="c-tile__label">With no criticality</span><a class="c-tile__value" href="item-list.html">48,341</a><span class="c-tile__note">97 of 100 items</span></div>
+        <div class="c-tile"><span class="c-tile__label">Past end of support</span><a class="c-tile__value" href="item-list.html">3,331</a></div>
+        <div class="c-tile"><span class="c-tile__label">Data quality errors</span><a class="c-tile__value" href="#">3,534</a><span class="c-tile__note">on 3 of 6 rules</span></div>
+      </div>
+
+      <div class="m-panels">
+        <section class="c-section" aria-labelledby="h-class">
+          <div class="c-section__head"><h2 id="h-class">Items by class</h2></div>
+          <table class="m-bars">
+            <caption class="u-sr-only">Items by class. Each label opens the list of these items.</caption>
+            <tbody>
+              <tr><th scope="row"><a href="item-list.html">Virtual machine</a></th><td><span class="m-bar" style="width: 100%"></span></td><td class="is-num">26,165</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Application instance</a></th><td><span class="m-bar" style="width: 28.7%"></span></td><td class="is-num">7,504</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Database instance</a></th><td><span class="m-bar" style="width: 19.1%"></span></td><td class="is-num">5,003</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Server</a></th><td><span class="m-bar" style="width: 15.3%"></span></td><td class="is-num">3,996</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Application</a></th><td><span class="m-bar" style="width: 11.5%"></span></td><td class="is-num">3,003</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Software</a></th><td><span class="m-bar" style="width: 11.5%"></span></td><td class="is-num">3,000</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Business service</a></th><td><span class="m-bar" style="width: 3.8%"></span></td><td class="is-num">1,002</td></tr>
+              <tr><th scope="row"><a href="item-list.html">VMware cluster</a></th><td><span class="m-bar" style="width: 1%"></span></td><td class="is-num">251</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Room</a></th><td><span class="m-bar" style="width: 0.1%"></span></td><td class="is-num">8</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Datacenter</a></th><td><span class="m-bar" style="width: 0.1%"></span></td><td class="is-num">6</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Building</a></th><td><span class="m-bar" style="width: 0.1%"></span></td><td class="is-num">4</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Site</a></th><td><span class="m-bar" style="width: 0.1%"></span></td><td class="is-num">4</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="c-section" aria-labelledby="h-org">
+          <div class="c-section__head"><h2 id="h-org">Items by organization</h2><p class="c-section__end"><a href="#">All 45 organizations</a></p></div>
+          <table class="m-bars">
+            <caption class="u-sr-only">Items by organization, the ten biggest. Each label opens the list of these items.</caption>
+            <tbody>
+              <tr><th scope="row"><a href="item-list.html">Demo Infrastructure</a></th><td><span class="m-bar" style="width: 100%"></span></td><td class="is-num">33,428</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Demo Team 07</a></th><td><span class="m-bar" style="width: 1.2%"></span></td><td class="is-num">413</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Demo Team 08 Customer Relations and Billing Operations</a></th><td><span class="m-bar" style="width: 1.2%"></span></td><td class="is-num">413</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Demo Team 09</a></th><td><span class="m-bar" style="width: 1.2%"></span></td><td class="is-num">413</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Demo Team 10</a></th><td><span class="m-bar" style="width: 1.2%"></span></td><td class="is-num">413</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Demo Team 11</a></th><td><span class="m-bar" style="width: 1.2%"></span></td><td class="is-num">413</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Demo Team 12</a></th><td><span class="m-bar" style="width: 1.2%"></span></td><td class="is-num">413</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Demo Team 13</a></th><td><span class="m-bar" style="width: 1.2%"></span></td><td class="is-num">413</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Demo Team 14</a></th><td><span class="m-bar" style="width: 1.2%"></span></td><td class="is-num">413</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Demo Team 15</a></th><td><span class="m-bar" style="width: 1.2%"></span></td><td class="is-num">413</td></tr>
+              <tr><th scope="row"><a href="#">35 other organizations</a></th><td><span class="m-bar" style="width: 38.3%"></span></td><td class="is-num">12,801</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="c-section" aria-labelledby="h-crit">
+          <div class="c-section__head"><h2 id="h-crit">Items by criticality</h2></div>
+          <table class="m-bars">
+            <caption class="u-sr-only">Items by criticality, from critical to not set</caption>
+            <tbody>
+              <tr><th scope="row"><a href="item-list.html">Critical</a></th><td><span class="m-bar" style="width: 0.5%"></span></td><td class="is-num">251</td></tr>
+              <tr><th scope="row"><a href="item-list.html">High</a></th><td><span class="m-bar" style="width: 1.8%"></span></td><td class="is-num">852</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Medium</a></th><td><span class="m-bar" style="width: 0.5%"></span></td><td class="is-num">252</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Low</a></th><td><span class="m-bar" style="width: 0.5%"></span></td><td class="is-num">250</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Not set</a></th><td><span class="m-bar" style="width: 100%"></span></td><td class="is-num">48,341</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="c-section" aria-labelledby="h-eos">
+          <div class="c-section__head"><h2 id="h-eos">End of support</h2></div>
+          <table class="m-bars">
+            <caption class="u-sr-only">Items by state of support of what they run</caption>
+            <tbody>
+              <tr><th scope="row"><a href="item-list.html">Ended</a></th><td><span class="m-bar" style="width: 16.8%"></span></td><td class="is-num">3,331</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Ends within 12 months</a></th><td><span class="m-bar" style="width: 68.2%"></span></td><td class="is-num">13,500</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Supported</a></th><td><span class="m-bar" style="width: 67.4%"></span></td><td class="is-num">13,330</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Unknown</a></th><td><span class="m-bar" style="width: 100%"></span></td><td class="is-num">19,785</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="c-section" aria-labelledby="h-life">
+          <div class="c-section__head"><h2 id="h-life">Items by lifecycle</h2></div>
+          <table class="m-bars">
+            <caption class="u-sr-only">Items by lifecycle</caption>
+            <tbody>
+              <tr><th scope="row"><a href="item-list.html">Active</a></th><td><span class="m-bar" style="width: 100%"></span></td><td class="is-num">49,203</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Maintenance</a></th><td><span class="m-bar" style="width: 1%"></span></td><td class="is-num">511</td></tr>
+              <tr><th scope="row"><a href="item-list.html">Planned</a></th><td><span class="m-bar" style="width: 0.5%"></span></td><td class="is-num">232</td></tr>
+            </tbody>
+          </table>
+          <p class="u-muted u-small"><a href="item-list.html">77 retired items</a> are not counted on this page.</p>
+        </section>
+
+        <section class="c-section" aria-labelledby="h-qual">
+          <div class="c-section__head"><h2 id="h-qual">Data quality errors</h2><p class="c-section__end"><a href="#">Data quality</a></p></div>
+          <table class="m-bars">
+            <caption class="u-sr-only">Data quality errors by rule. Each label opens the items in error.</caption>
+            <tbody>
+              <tr><th scope="row"><a href="#">Active item past its end of support</a></th><td><span class="m-bar" style="width: 100%"></span></td><td class="is-num">3,282</td></tr>
+              <tr><th scope="row"><a href="#">Critical business service with no support team</a></th><td><span class="m-bar" style="width: 7.6%"></span></td><td class="is-num">251</td></tr>
+              <tr><th scope="row"><a href="#">Active application with no owner</a></th><td><span class="m-bar" style="width: 0.1%"></span></td><td class="is-num">1</td></tr>
+            </tbody>
+          </table>
+          <p class="u-muted u-small">3 other rules have no error.</p>
+        </section>
+
+        <section class="c-section" aria-labelledby="h-new">
+          <div class="c-section__head"><h2 id="h-new">Items added, by month</h2></div>
+          <table class="m-bars">
+            <caption class="u-sr-only">Items added in each of the last six months</caption>
+            <tbody>
+              <tr><th scope="row">July 2026</th><td><span class="m-bar" style="width: 52.2%"></span></td><td class="is-num">212</td></tr>
+              <tr><th scope="row">August 2026</th><td><span class="m-bar" style="width: 44.3%"></span></td><td class="is-num">180</td></tr>
+              <tr><th scope="row">September 2026</th><td><span class="m-bar" style="width: 84.7%"></span></td><td class="is-num">344</td></tr>
+              <tr><th scope="row">October 2026</th><td><span class="m-bar" style="width: 73.4%"></span></td><td class="is-num">298</td></tr>
+              <tr><th scope="row">November 2026</th><td><span class="m-bar" style="width: 61.8%"></span></td><td class="is-num">251</td></tr>
+              <tr><th scope="row">December 2026</th><td><span class="m-bar" style="width: 100%"></span></td><td class="is-num">406</td></tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+
+    <aside class="m-notes" aria-labelledby="h-notes">
+      <h2 id="h-notes">Notes for the owner (not part of the screen)</h2>
+      <p>The other states of this screen:</p>
+      <div class="m-states">
+        <div class="m-state">
+          <h3>Empty: a block with no data is one line</h3>
+          <p class="u-muted">No item was added in the last six months.</p>
+        </div>
+        <div class="m-state">
+          <h3>Loading: each block alone, shown only after 300 ms; a refresh keeps the numbers of before</h3>
+          <span class="c-skeleton" style="width: 70%"></span><span class="c-skeleton" style="width: 55%"></span>
+        </div>
+        <div class="m-state">
+          <h3>Error: in the place of the block that failed</h3>
+          <div class="c-message c-message--error" role="alert">
+            <i class="m-ico m-ico--error" aria-hidden="true"></i>
+            <div><p class="c-message__title">This block could not be counted.</p></div>
+            <div class="c-message__actions"><button class="c-btn c-btn--sm" type="button">Try again</button></div>
+          </div>
+        </div>
+      </div>
+      <ul>
+        <li>From the seed: every number of the tiles and of the first six blocks. Examples: the long name of Demo Team 08, the numbers by month, and which rule has which number of errors.</li>
+        <li>Every block counts the same 49,946 items. Today five blocks count 49,946 and two count 50,023, and nothing says why.</li>
+        <li>The charts are plain rows: a label that wraps, a bar, a number. Nothing is drawn as a picture that is scaled, so no text can go over another text, at any width and with longer French labels.</li>
+        <li>A label is a link to the items. The seven links "See the items" are gone.</li>
+        <li>Criticality is in its own order, not by size. "Items added" is bars by month in place of the line chart.</li>
+        <li>Bars are one colour. Colour says nothing here that the label does not say.</li>
+      </ul>
+    </aside>
+  </main>
+</div>
+</body>
+</html>
