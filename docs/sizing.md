@@ -310,6 +310,29 @@ one API process: all requests 1.04 to 1.05 s, CVE list 1.14 s (old code: 2.5 s a
 different load average and are not the same run. The load tool sends no search and no row-level security
 (open mode): a CVE list with a search costs 0.4 s more.
 
+### The walk of the links (step p9s19, migration 0092)
+
+Same seed (50,023 items), admin, 8 calls on one connection, load average 5 to 12 (shared machine), so trust the
+rows more than the seconds. The cause: the walk joined the table of flows to every item, about 900,000 class
+tests for each level of the walk. Now one `jsonb` map (type, class, class) gives the flow in one lookup, and a lean
+walk (`cmdb.impact_tree`) is shared by the impact function and the single points of failure.
+
+| Call | Before | After |
+|------|--------|-------|
+| Impact of `demo-big-dc-1` (19,935 items, depth 10) | 1.4 to 1.6 s | 0.65 s |
+| Criticality of `demo-big-dc-1` (`effective_criticality`) | 1.4 s | 0.68 s |
+| Single points of failure (2,547 rows) | 9.3 to 10.2 s | 5.2 s |
+| `ha_eval` (30,244 candidates, 96,745 rows) | 2.9 s | 2.4 s |
+
+Not reached: single points of failure under 1 s (the time is in `ha_eval`; the 4 datacenter cases reach about
+20,000 hosts each, so a gain needs a stored result), and summary and criticality under 300 ms (the walk still
+computes the paths and the severity that these two calls drop; they need a call to an ids-only function in
+`store.py`, which this step may not edit). Old and new answers were compared on the seed (7 walks, the single
+points of failure, `ha_eval`: no difference) and on 60 random small graphs (cycles, parallel links, optional and
+degraded links, deleted items, depth 1, 2, 3 and 10; the single points of failure on 6 of them): no difference,
+except that `via` may name another type when two links join the same pair (the old function chose one at random
+too).
+
 ### Library versions nobody uses
 
 After the load, 631,200 of the 1,000,000 versions (63%) have no line. This comes from the seed (many versions of
