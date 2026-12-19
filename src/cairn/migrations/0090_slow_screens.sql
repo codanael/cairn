@@ -7,7 +7,7 @@
 --    exposure: the call of criticality_rank per row cost 0.15 s). The exposures are read in one pass, by vulnerability.
 --    The count of items is the count of exposed items when no filter removed a vulnerability.
 --    The answers do not change.
--- Undo: apply the vulnerabilities_json of migration 0074 again.
+-- Undo: apply the vulnerabilities_json of migration 0074 again (and see 2 below).
 set local search_path = vuln, public;
 
 -- Replaces vuln.vulnerabilities_json of migration 0074 (same signature and result).
@@ -119,4 +119,182 @@ returns jsonb language sql stable set search_path = vuln, public set jit = off a
                       order by g.accepted = g.items, g.kev_added is null, g.crit desc, g.epss desc nulls last,
                                g.cvss_score desc nulls last, g.items desc, g.code), '[]')
                   from page g))
+$$;
+
+-- 2. cmdb.ha_eval (report of single points of failure): the application step joined `inst` and `tot` by nested loops
+--    (320M and 280M rows tested and dropped at 300 failed hosts, 35 of 37 s), and `fh` joined `place` and `hf` by a
+--    nested loop (1.2 billion pairs at 50,000 items, 119 s). Now: the two lookups are window functions over one
+--    stream; `place` x `hf` is joined once (`ph`); the classes under host and location are found once.
+--    Same rows, same answer. ha_eval 119 s -> 2.7 s. Undo: apply ha_eval of migration 0089 again.
+set local search_path = cmdb, public;
+
+-- Replaces cmdb.ha_eval of migration 0089 (the same function; only the step `app` changes).
+create or replace function ha_eval(p_failed uuid[], p_joint boolean default true)
+returns table (sid uuid, ci_id uuid, outcome text, reason text)
+language sql stable as $$
+    with recursive
+    sc as (select case when p_joint then p_failed[1] else x end as sid, x from unnest(p_failed) as u(x)),
+    -- the classes under `host` and `location`, found once (the call per item cost 1.5 of 4 s)
+    kc as materialized (select k.id, cmdb.class_under(k.id, 'host') as is_host, cmdb.class_under(k.id, 'location') as is_place
+                        from cmdb.ci_class k),
+    ops as materialized (select array_agg(code) as codes from cmdb.lifecycle_state where is_operational),
+    live as not materialized (
+        select c.id,
+               case when (select rights.read_isolated()) and not c.org_id = any ((select rights.read_orgs())::uuid[])
+                    then 'an item of another organization' else c.name end as name,
+               c.class_id, c.attrs
+        from cmdb.ci c
+        where c.deleted_at is null and c.lifecycle = any ((select codes from ops)::text[])),
+    hosts as not materialized (select l.id, l.class_id from live l where l.class_id in (select id from kc where is_host)),
+    -- the live places: a failure walks down through them to the hosts they hold
+    places as not materialized (select l.id from live l where l.class_id in (select id from kc where is_place)),
+    rel as not materialized (
+        select r.source_ci_id as s, r.target_ci_id as g, t.code
+        from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id
+        where r.deleted_at is null
+          and t.code in ('runs_on', 'located_in', 'member_of', 'depends_on', 'contains')),
+    -- the hosts lost in each scenario, found downwards from the failed CIs: a VM on a failed server, a host in
+    -- a failed place (at any depth: a room of a building of a site), every member of a failed cluster. Only what
+    -- the failure touches is read.
+    down(sid, h) as (
+        select sid, x from sc
+        union
+        select d.sid, r.s from down d
+        join rel r on r.g = d.h and r.code in ('runs_on', 'located_in', 'member_of')
+        where exists (select 1 from hosts where hosts.id = r.s)
+           or (r.code = 'located_in' and exists (select 1 from places where places.id = r.s))),
+    hf as (select d.sid, d.h from down d join hosts on hosts.id = d.h),
+    -- instances running on a lost host, directly or through a cluster it belongs to
+    aw as (
+        select r.s as w from hf join rel r on r.g = hf.h and r.code = 'runs_on'
+        union
+        select r.s from hf join rel m on m.s = hf.h and m.code = 'member_of'
+        join rel r on r.g = m.g and r.code = 'runs_on'),
+    wl as not materialized (
+        select l.id, l.name, l.attrs ->> 'ha_mode' as mode from live l
+        join cmdb.ci_class k on k.id = l.class_id where k.code in ('application_instance', 'database_instance')),
+    wlm as materialized (select id, name, mode from wl),
+    place as (
+        select r.s as w, r.g as h, null::uuid as c
+        from rel r join aw on aw.w = r.s join wl on wl.id = r.s join hosts on hosts.id = r.g where r.code = 'runs_on'
+        union
+        select r.s, m.s, r.g
+        from rel r join aw on aw.w = r.s join wl on wl.id = r.s
+        join live cl on cl.id = r.g and cmdb.class_under(cl.class_id, 'cluster')
+        join rel m on m.code = 'member_of' and m.g = cl.id
+        join hosts on hosts.id = m.s
+        where r.code = 'runs_on'),
+    tot as (select w, count(distinct h) as total from place group by w),
+    cl as (
+        select p.w, count(distinct p.c) as n,
+               min((c.attrs ->> 'replicas')::int) as min_replicas,
+               coalesce(bool_or(c.attrs ->> 'replicas' is null), false) as replicas_missing,
+               count(distinct p.c) filter (where cmdb.class_under(c.class_id, 'openshift_workload')) as n_os
+        from place p join live c on c.id = p.c group by p.w),
+    -- each placement of an instance on a lost host, once: read by `aff` and by `fh`
+    ph as (select p.w, p.h, p.c, f.sid from place p join hf f on f.h = p.h),
+    aff as (select w, sid, count(distinct h) as failed from ph group by w, sid),
+    -- vm_restart: for each failed host, can it restart on another working server?
+    fh as (
+        select p.w, p.sid,
+               case when exists (select 1 from sc where sc.sid = p.sid and sc.x = p.h) then 'no'
+                    else coalesce((
+                        select case when bool_or(q.st = 'yes') then 'yes' when bool_or(q.st = 'unknown') then 'unknown'
+                                    else 'no' end
+                        from (select case
+                                  when v.attrs ->> 'ha_enabled' is null then 'unknown'
+                                  when v.attrs ->> 'ha_enabled' <> 'true' then 'no'
+                                  when exists (select 1 from rel m2 join hosts s on s.id = m2.s
+                                               where m2.code = 'member_of' and m2.g = v.id
+                                                 and cmdb.class_under(s.class_id, 'server')
+                                                 and not exists (select 1 from hf f2 where f2.sid = p.sid and f2.h = s.id))
+                                       then 'yes' else 'no' end as st
+                              from rel m join live v on v.id = m.g and cmdb.class_under(v.class_id, 'vmware_cluster')
+                              where m.code = 'member_of' and m.s = p.h) q), 'unknown') end as rs
+        from ph p),
+    vmr as (select w, sid, count(*) filter (where rs = 'yes') as yes_n, count(*) filter (where rs = 'unknown') as unk_n
+            from fh group by w, sid),
+    coded as (
+        select a.sid, wl.id as w, wl.name, case
+            when wl.mode is null then 'mode_missing'
+            when wl.mode = 'none' then 'none'
+            when wl.mode in ('active_active', 'active_passive') then
+                case when t.total >= 2 and t.total > a.failed then wl.mode || '_ok'
+                     when t.total < 2 then 'single' else 'all_lost' end
+            when wl.mode = 'cluster' then
+                case when coalesce(c.n, 0) = 0 then 'no_cluster'
+                     when t.total >= 2 and t.total > a.failed then 'cluster_ok' else 'cluster_lost' end
+            when wl.mode = 'container_replicas' then
+                case when coalesce(c.n_os, 0) = 0 or c.replicas_missing then 'replicas_unknown'
+                     when c.min_replicas >= 2 and t.total >= 2 and t.total > a.failed then 'replicas_ok'
+                     else 'replicas_lost' end
+            when wl.mode = 'vm_restart' then
+                case when t.total > a.failed or coalesce(v.yes_n, 0) > 0 then 'vm_ok'
+                     when coalesce(v.unk_n, 0) > 0 then 'vm_unknown' else 'vm_no' end
+        end as code
+        from aff a join wl on wl.id = a.w join tot t on t.w = a.w
+        left join cl c on c.w = a.w left join vmr v on v.w = a.w and v.sid = a.sid),
+    msg(code, outcome, reason) as (values
+        ('mode_missing', 'unknown', 'the HA mode is not set'),
+        ('none', 'stops', 'no high availability'),
+        ('active_active_ok', 'keeps_working', 'runs on several hosts and one survives'),
+        ('active_passive_ok', 'keeps_working', 'a passive host takes over'),
+        ('single', 'stops', 'it runs on one host only'),
+        ('all_lost', 'stops', 'every host it runs on is lost'),
+        ('no_cluster', 'unknown', 'mode is cluster but no cluster is recorded'),
+        ('cluster_ok', 'keeps_working', 'another cluster node takes over'),
+        ('cluster_lost', 'stops', 'the cluster has one node, or no node survives'),
+        ('replicas_unknown', 'unknown', 'the number of replicas or the OpenShift workload is not recorded'),
+        ('replicas_ok', 'keeps_working', 'replicas keep running on other nodes'),
+        ('replicas_lost', 'stops', 'fewer than 2 replicas, one node, or no node survives'),
+        ('vm_ok', 'keeps_working', 'restarts on another host (hypervisor HA)'),
+        ('vm_unknown', 'unknown', 'HA is not recorded on the VMware cluster of the VM'),
+        ('vm_no', 'stops', 'hypervisor HA cannot restart it')),
+    inst as (select c.sid, c.w as id, c.name, m.outcome, m.reason from coded c join msg m using (code)),
+    -- an application works while one instance works; an instance not hit works if it has a placement.
+    -- The state of each instance (hit: in `inst`; placed: in `tot`) is attached by window functions, not by joins:
+    -- the planner expected 1 row from `inst` (17,017 at 50,000 items) and read it once per row of the other side.
+    app as (
+        select x.sid, x.aid as id,
+               case when bool_or(coalesce(x.o, case when x.placed then 'keeps_working' else 'unknown' end)
+                                 = 'keeps_working') then 'keeps_working'
+                    when bool_or(coalesce(x.o, 'keeps_working') = 'unknown' or (x.o is null and not x.placed))
+                         then 'unknown'
+                    else 'stops' end as outcome,
+               min(coalesce(x.name || ': ' || x.rs, x.name || ': not affected')) as reason
+        from (
+            select u.kind, u.sid, u.aid, u.name,
+                   max(u.o) filter (where u.kind = 'i') over (partition by u.sid, u.w) as o,
+                   max(u.rs) filter (where u.kind = 'i') over (partition by u.sid, u.w) as rs,
+                   coalesce(bool_or(u.kind = 't') over (partition by u.w), false) as placed
+            from (
+                select 'p' as kind, i.sid, r.s as aid, w2.id as w, w2.name, null::text as o, null::text as rs
+                from (select distinct sid, id from inst) i
+                join rel r on r.code = 'contains' and r.g = i.id
+                join live a on a.id = r.s and exists (select 1 from cmdb.ci_class k where k.id = a.class_id and k.code = 'application')
+                join rel r2 on r2.code = 'contains' and r2.s = r.s
+                join wlm w2 on w2.id = r2.g
+                union all select 'i', sid, null, id, null, outcome, reason from inst
+                union all select 't', null, null, w, null, null, null from tot) u) x
+        where x.kind = 'p'
+        group by x.sid, x.aid),
+    item as (select sid, id, outcome, reason from inst union all select sid, id, outcome, reason from app),
+    -- who depends on an affected item, directly or through other dependencies
+    dep(s, t) as (
+        select r.s, r.g from rel r where r.code = 'depends_on' and r.g in (select id from item)
+        union
+        select r.s, d.t from dep d join rel r on r.code = 'depends_on' and r.g = d.s),
+    allrows as (
+        select sid, id, outcome, reason from item
+        union all
+        select i.sid, d.s, i.outcome,
+               case when n.name = 'an item of another organization'
+                         and i.reason like 'an item of another organization: %' then i.reason
+                    else n.name || ': ' || i.reason end
+        from item i join dep d on d.t = i.id join live n on n.id = i.id
+        join live s on s.id = d.s),
+    ranked as (
+        select distinct on (sid, id) sid, id, outcome, reason from allrows
+        order by sid, id, case outcome when 'stops' then 3 when 'unknown' then 2 else 1 end desc, reason)
+    select sid, id, outcome, reason from ranked
 $$;
