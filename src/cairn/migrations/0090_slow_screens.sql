@@ -6,7 +6,8 @@
 --    3,000) are found first by an index probe per item, with their level computed once per item (not once per
 --    exposure: the call of criticality_rank per row cost 0.15 s). The exposures are read in one pass, by vulnerability.
 --    The count of items is the count of exposed items when no filter removed a vulnerability.
---    The answers do not change.
+--    The answers do not change. The function also sets plan_cache_mode = force_custom_plan: from the 6th call on one
+--    connection PostgreSQL would reuse a generic plan, which reads the exposures once per item (75 s instead of 1.2 s).
 -- Undo: apply the vulnerabilities_json of migration 0074 again (and see 2 below).
 set local search_path = vuln, public;
 
@@ -17,7 +18,8 @@ create or replace function vulnerabilities_json(p_orgs uuid[], p_severity text, 
                                      p_opened_since date default null, p_mine boolean default false,
                                      p_epss_min double precision default null,
                                      p_epss_max double precision default null, p_feed text default null)
-returns jsonb language sql stable set search_path = vuln, public set jit = off as $$
+returns jsonb language sql stable set search_path = vuln, public set jit = off
+    set plan_cache_mode = force_custom_plan as $$
     with decided as materialized (
         select d.ci_id, d.vuln_id, d.status from current_decision d),
     -- The caller's items (only with p_mine): the roles of "My items" of Home.
@@ -68,7 +70,7 @@ returns jsonb language sql stable set search_path = vuln, public set jit = off a
     -- The reach of each exposed item, in the organizations the caller reads (the policy of ci_reach), and the item
     -- itself (also before the worker computed its rows).
     item_reach as (
-        select i.ci_id, i.computed_at from item i where exists (select 1 from exposed o where o.ci_id = i.ci_id)),
+        select o.ci_id, min(o.computed_at) as computed_at from exposed o group by o.ci_id),
     by_vuln as (
         select o.vuln_id, count(*) as items, count(*) filter (where o.to_check) as to_check,
                count(*) filter (where o.accepted) as accepted, max(o.crit) as crit, max(o.service) as service
@@ -125,13 +127,13 @@ $$;
 --    (320M and 280M rows tested and dropped at 300 failed hosts, 35 of 37 s), and `fh` joined `place` and `hf` by a
 --    nested loop (1.2 billion pairs at 50,000 items, 119 s). Now: the two lookups are window functions over one
 --    stream; `place` x `hf` is joined once (`ph`); the classes under host and location are found once.
---    Same rows, same answer. ha_eval 119 s -> 2.7 s. Undo: apply ha_eval of migration 0089 again.
+--    Same rows, same answer. ha_eval 119 s -> about 1.6 s. Undo: apply ha_eval of migration 0089 again.
 set local search_path = cmdb, public;
 
--- Replaces cmdb.ha_eval of migration 0089 (the same function; only the step `app` changes).
+-- Replaces cmdb.ha_eval of migration 0089 (the same function; the steps `app`, `kc` and `ph` change).
 create or replace function ha_eval(p_failed uuid[], p_joint boolean default true)
 returns table (sid uuid, ci_id uuid, outcome text, reason text)
-language sql stable as $$
+language sql stable set plan_cache_mode = force_custom_plan as $$
     with recursive
     sc as (select case when p_joint then p_failed[1] else x end as sid, x from unnest(p_failed) as u(x)),
     -- the classes under `host` and `location`, found once (the call per item cost 1.5 of 4 s)
@@ -323,12 +325,13 @@ returns jsonb language sql stable set search_path = vuln, public as $$
         from package p
         where (p_q is null or strpos(lower(p.purl_base), lower(p_q)) > 0)
           and (p_ecosystem is null or p.ecosystem = p_ecosystem)
-          and exists (select 1 from software_item i
-                      join list_ci x on x.list_id = i.list_id
-                      join cmdb.ci c on c.id = x.ci_id and c.deleted_at is null
-                      where i.package_id = p.id)
-          and (p_licence is null
-               or p.id in (select n.package_id from licence_all n where licence_matches(n.licences, p_licence)))),
+          and case when p_licence is null
+                   then exists (select 1 from software_item i
+                                join list_ci x on x.list_id = i.list_id
+                                join cmdb.ci c on c.id = x.ci_id and c.deleted_at is null
+                                where i.package_id = p.id)
+                   else p.id in (select n.package_id from licence_all n where licence_matches(n.licences, p_licence))
+              end),
     page as (
         select f.p from found f
         order by (f.p).ecosystem, (f.p).namespace, (f.p).name, (f.p).distro

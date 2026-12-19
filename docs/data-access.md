@@ -130,8 +130,9 @@ Good CIs to start from: `demo-big-dc-1` (a datacenter, the widest walk),
 seed and checks that impact and the single points of failure report stay
 within a time limit.
 
-Note: the single points of failure report takes about 3 seconds on the large
-seed, almost all of it in `cmdb.ha_eval`. Before migration 0089 it took about
+Note: the single points of failure report takes 6 to 8 seconds on the large
+seed (50,000 items). About 1.6 s of it is `cmdb.ha_eval`, the rest is the walk
+per host. Before migration 0089 it took about
 8 seconds: the planner expected 1 row from the CTE `inst` and got 5,227. The
 fix is a `materialized` CTE that reads the instances once (see the comment
 in the function). An empty `union all` branch that raised the estimate was

@@ -14,6 +14,7 @@ Each test runs on a small seed whose form shows the problem, and counts work, no
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
+import json
 import time
 from collections.abc import Iterator
 from typing import Any
@@ -31,6 +32,7 @@ from cairn import migrate
 
 LIMIT_TEMP_READ = 1000
 LIMIT_SORT_READ = 100
+LIMIT_JOIN_FILTER = 1000
 
 pytestmark = pytest.mark.xdist_group("slow_screens")
 
@@ -125,6 +127,57 @@ def test_the_cve_list_writes_no_temporary_file(url: str) -> None:
         page = conn.execute(sql).fetchone()
     assert page is not None
     assert page[0]["total"] == 300 and page[0]["items_exposed"] == 40 and len(page[0]["items"]) == 50
+
+
+def _join_filter_rows_per_call(url: str, search: str | None, scoped: bool, calls: int = 8) -> list[int]:
+    """Rows that the joins of each call of the CVE list test and drop, on one connection (auto_explain, counted)."""
+    notes: list[str] = []
+    with psycopg.connect(url) as conn:
+        conn.add_notice_handler(lambda d: notes.append(d.message_primary or ""))
+        conn.execute(b"load 'auto_explain'")
+        for setting in (b"log_min_duration = 0", b"log_nested_statements = on", b"log_format = json",
+                        b"log_analyze = on", b"log_timing = off", b"log_level = notice"):  # fmt: skip
+            conn.execute(b"set auto_explain." + setting)
+        if scoped:
+            row = conn.execute(b"select org_id from cmdb.ci limit 1").fetchone()
+            assert row is not None
+            conn.execute(b"select set_config('cairn.read_orgs', %s, true)", ("{" + str(row[0]) + "}",))
+            conn.execute(b"set local role cairn_scoped")
+        for _ in range(calls):
+            conn.execute(
+                b"select vuln.vulnerabilities_json(null, null, false, null, null, 'all', %s, 50, 0)", (search,)
+            )
+    plans = [json.loads(n[n.index("{") :]) for n in notes if "item as materialized" in n]
+    assert len(plans) == calls, notes
+
+    def removed(node: dict[str, Any]) -> int:
+        own = int(node.get("Rows Removed by Join Filter", 0))
+        return own + sum(removed(child) for child in node.get("Plans", []))
+
+    return [removed(p["Plan"]) for p in plans]
+
+
+@pytest.mark.parametrize("scoped", [False, True], ids=["owner", "product_owner"])
+@pytest.mark.parametrize("search", [None, "CVE-2099-10"], ids=["no_search", "search"])
+def test_the_cve_list_keeps_its_plan_from_the_sixth_call_on(url: str, search: str | None, scoped: bool) -> None:
+    # After five calls on one connection PostgreSQL may switch to a plan made without the values (a generic plan).
+    # That plan compared every item with every exposure (480,000 rows here, 80 s at 50,000 items):
+    # the function sets plan_cache_mode = force_custom_plan, as 0082 and 0087 do.
+    rows = _join_filter_rows_per_call(url, search, scoped)
+    assert max(rows) < LIMIT_JOIN_FILTER, (
+        f"rows dropped by a join, call by call: {rows}; the plan changed after call 5: keep "
+        "`set plan_cache_mode = force_custom_plan` on vuln.vulnerabilities_json and join the items by key"
+    )
+
+
+def test_the_big_functions_plan_every_call_with_its_values(url: str) -> None:
+    with psycopg.connect(url) as conn:
+        rows = conn.execute(
+            b"select p.proname from pg_proc p where p.pronamespace in ('vuln'::regnamespace, 'cmdb'::regnamespace) "
+            b"and p.proname in ('vulnerabilities_json', 'ha_eval') "
+            b"and not coalesce(p.proconfig, '{}') @> array['plan_cache_mode=force_custom_plan']"
+        ).fetchall()
+    assert not rows, f"{rows}: add `set plan_cache_mode = force_custom_plan` (a generic plan from call 6 took 80 s)"
 
 
 def test_single_points_of_failure_do_not_read_a_step_again_for_each_row(url: str) -> None:
