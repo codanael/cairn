@@ -486,6 +486,9 @@ owner's approval, as `AGENTS.md` says. Question 5 covers it.
 
 ## 7. Questions for the owner
 
+**Answered on 2026-12-19: "All as recommended".** See
+[phase9-usability.md](phase9-usability.md#answers-of-the-owner-on-the-mock-ups-2026-12-19).
+
 1. **What does the item list show first?**
    A. Rows from A to Z, as today.
    B. Groups by class with counts when there is no search or filter; rows
