@@ -6,7 +6,7 @@ The full plan is in [roadmap.md](roadmap.md). Last update: 2026-12-19. `(?)` mea
 
 ## Current phase
 
-Phase 9 - usability first (owner, 2026-12-18). p9s1 is done, p9s2 is done, p9s3 is in progress. The plan is in
+Phase 9 - usability first (owner, 2026-12-18). p9s1, p9s2 and p9s3 are done. p9s4 and p9s19 are in progress. The plan is in
 [phase9-usability.md](design/phase9-usability.md). It comes before the rest of phases 7 and 8.
 
 Phase 7 - steps 1 to 10, 13 and 14 are on `main`. The plan of steps 11 to 15 is in
@@ -16,7 +16,7 @@ Phases 4 and 5 are marked done in `docs/roadmap.md`. The items of phases 0 to 3,
 
 ## Steps
 
-Order of the next steps: p9s1, p9s2, p9s3, then the order in the plan. French (p7s11, p7s12) waits for the new
+Order of the next steps: p9s4 and p9s19 (at the same time), p9s5, then the order in the plan. French (p7s11, p7s12) waits for the new
 screens, and the user guides (p7s15) are on hold. The first on-premises installation is expected by March 2027: see
 "Before the first installation".
 
@@ -42,8 +42,10 @@ screens, and the user guides (p7s15) are on hold. The first on-premises installa
 | p7s15 | on hold | | user guide: the product will still change a lot (owner, 2026-12-18) |
 | p9s1 | done | #234, #236, #238 | fixes before the first installation, three parts |
 | p9s2 | done | #249, #250 | Part 1: seed and report. Part 2: CVE list, SPOF report (233 s to about 8 s), software list fixed. Datacenter walk still 1 to 2 s, see docs/sizing.md |
-| p9s3 | in progress | `docs/p9s3-screen-review` | review and mock-ups written, waiting for the owner on the six questions of [phase9-screen-review.md](design/phase9-screen-review.md) |
-| p9s4 to p9s16 | open | | usability, see [phase9-usability.md](design/phase9-usability.md) |
+| p9s3 | done | #252 | review and mock-ups; the owner answered "All as recommended" on 2026-12-19 |
+| p9s4 | in progress | | three parts: (1) pages for `relationships` and `impact`, (2) the short first view and "Print everything", (3) tabs without a flash |
+| p9s19 | in progress | | faster walk of the links (single points of failure, datacenter impact and graph) |
+| p9s5 to p9s18 | open | | usability, see [phase9-usability.md](design/phase9-usability.md) |
 | Connector lab | done | #205 | outside phase 7; three follow-up tasks are open in the openspec change `add-connector-lab` |
 
 ## Open decisions

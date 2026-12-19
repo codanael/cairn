@@ -63,12 +63,15 @@ the owner before they are built (p9s3).
 | p9s16 | Network devices, three pull requests. First: LibreNMS in the lab, with simulated devices. Then: a LibreNMS connector (devices, parts, ports, neighbours, addresses). Then: the applications behind each virtual server of a BIG-IP. See "Network devices" | the lab scenario: the simulated devices go through LibreNMS and arrive in Cairn; tests with recorded answers of LibreNMS; a second run changes nothing; no answer, log or history holds a credential | L |
 | p9s12 | "My applications": the home page of a product owner, with what is wrong and what to do next | browser test as a product owner with three applications | M |
 | p9s13 | Confirm instead of fill in: Cairn proposes servers and links for an application, the owner says yes or no | tests on the rules of the proposals; a refused proposal never comes back | L |
+| p9s17 | The item list: counts by class first, at most 4 filters in view, tick boxes after "Select", Search merged into it. See the [screen review](phase9-screen-review.md) | browser test: 12 groups with no filter, rows after a search, old `/search` links still work; plan check | L |
+| p9s18 | The CVE list and the CVE page of the mock-ups, without "By upgrade" | browser test: the page starts with "What to do" and is 3 screens high at most; plan check | L |
+| p9s19 | Faster walk of the links: the report of single points of failure, and the impact and graph of a datacenter. Before the first installation | same answers as before on the 50,000 items; work counters in the tests; each under 1 s, or the reason why not | M |
 | p9s14 | The yearly check: "Is this still right?" with one click, in the bell and by email, and the age of the last check | browser test; a job test with a fixed clock | M |
 
 **Order:** p9s1, p9s2 and p9s3 first: the fixes, then real data, then the
 review on that data. p9s4 and p9s5 follow the owner's answer on the mock-ups.
-p9s12, p9s6, p9s7 and p9s11 come next, then p9s13 and p9s14. p9s8, p9s9 and p9s10 do not depend on the
-others. p9s15 does not either, but it comes before the first installation.
+p9s12, p9s17, p9s18, p9s6, p9s7 and p9s11 come next, then p9s13 and p9s14. p9s8, p9s9, p9s10 and p9s19
+do not depend on the others. p9s15 does not either, but it comes before the first installation.
 p9s16 comes after p9s6 (credentials).
 
 **After this phase:** the Artifactory and Xray connectors (8.5 and 8.6) come
@@ -159,6 +162,22 @@ The owner chose 1, 2 and 4 first: steps p9s12, p9s13 and p9s14.
    Spring Boot API has hundreds of them, and one upgrade changes them all. The
    company Artifactory says it serves 827,212 artifacts. See "Size goals".
 4. **French waits** for the new screens.
+
+## Answers of the owner on the mock-ups (2026-12-19)
+
+The owner said "All as recommended" to the six questions of the
+[screen review](phase9-screen-review.md#7-questions-for-the-owner):
+
+1. The item list first shows the counts by class; rows come after a choice.
+2. A person who owns at least one application gets a short menu of four links,
+   and "All pages".
+3. "All sections" goes away. "Print everything" is in "More".
+4. The CVE list and page are built now, without "By upgrade" (it waits for
+   Xray). "Who must act" groups by support team, then by owner when there is
+   no team.
+5. Row actions hide until asked. `relationships`, `impact` and `history`
+   return pages: this breaking change of the API is approved.
+6. Retired items are in no total. Each page says how many are not shown.
 
 ## Network devices
 
