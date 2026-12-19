@@ -321,11 +321,15 @@ walk (`cmdb.impact_tree`) is shared by the impact function and the single points
 |------|--------|-------|
 | Impact of `demo-big-dc-1` (19,935 items, depth 10) | 1.4 to 1.6 s | 0.65 s |
 | Criticality of `demo-big-dc-1` (`effective_criticality`) | 1.4 s | 0.68 s |
-| Single points of failure (2,547 rows) | 9.3 to 10.2 s | 5.2 s |
-| `ha_eval` (30,244 candidates, 96,745 rows) | 2.9 s | 2.4 s |
+| Single points of failure (2,547 rows) | 8.2 to 10.2 s | 1.85 s |
+| `ha_eval` (30,244 candidates, 96,745 rows) | 2.9 s | 2.7 s |
+| `ha_eval` for one VM | 20 ms | 24 ms |
+| Impact statement of `store.py` on `demo-big-dc-1` | 1.93 s | 1.2 s |
+| Graph statement of `store.py` (impact side) | 1.4 s | 0.67 s |
 
-Not reached: single points of failure under 1 s (the time is in `ha_eval`; the 4 datacenter cases reach about
-20,000 hosts each, so a gain needs a stored result), and summary and criticality under 300 ms (the walk still
+Not reached: single points of failure under 1 s. Of the 1.85 s, about 1.3 s is `ha_eval` (the scenarios, 30,244
+candidates) and about 0.8 s is the walk of 313 starts; the datacenter cases are not the main cost, and a gain needs
+no stored result, only a cheaper `ha_eval`. Also not reached: summary and criticality under 300 ms (the walk still
 computes the paths and the severity that these two calls drop; they need a call to an ids-only function in
 `store.py`, which this step may not edit). Old and new answers were compared on the seed (7 walks, the single
 points of failure, `ha_eval`: no difference) and on 60 random small graphs (cycles, parallel links, optional and

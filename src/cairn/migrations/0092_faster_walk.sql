@@ -8,11 +8,13 @@
 --    from many starts at once (p_each: one tree per start).
 -- 2. cmdb.single_points_of_failure (migration 0005) called the whole walk once per failed host or datacenter
 --    (63 walks, 80,000 rows, with paths and severities it did not read). It now makes one multi-start tree walk and
---    climbs the parents for the 2,461 rows it reports. 9.3 s -> 5.2 s with the same load; the rest is ha_eval.
+--    climbs the parents for the rows it reports. It also sets `jit = off` (as migrations 0047, 0074 and 0090 do) and
+--    finds the classes under `host` and `datacenter` once, not for each item. 9.3 s -> 1.8 s (see docs/sizing.md);
+--    most of the rest is ha_eval, whose cost is in the scenarios, not in a stored result to add.
 -- 3. cmdb.ha_eval (migration 0090): the classes cluster, server, vmware_cluster and openshift_workload are found once
 --    (as host and location are), the tests "is a host / a place" are hashed lookups, and the code of each
---    instance is joined to its message by a hash, not by 500,000 tests. 2.9 s -> 2.4 s for 30,244 scenarios.
--- Same signatures, same rows, same rights (no SET clause, as before; the wrappers *_full are unchanged).
+--    instance is joined to its message by a hash, not by 500,000 tests. 2.9 s -> 2.7 s for 30,244 scenarios; one VM takes 24 ms (20 ms before).
+-- Same signatures, same rows, same rights (no SET clause but `jit = off` on the report; the wrappers *_full are unchanged).
 -- Undo: apply impacted_by_set of migration 0055, ha_eval of migration 0090 and single_points_of_failure of migration
 -- 0005 again, then drop function cmdb.impact_tree.
 set local search_path = cmdb, public;
@@ -64,7 +66,7 @@ language sql stable as $$
                 ) e
                 left join unnest(b.seen) as sn(id) on sn.id = e.dep
                 where sn.id is null
-                order by e.dep, e.prov
+                order by e.dep, e.prov, e.via
             ) f
         ) n
         where b.depth < p_max_depth and cardinality(b.ids) > 0
@@ -74,6 +76,17 @@ language sql stable as $$
     where b.depth > 0
 $$;
 
+-- Every CI impacted if all of p_cis fail, once each. depth, path (CI ids from a failing CI to this one) and
+-- via (relationship types crossed) come from a breadth-first walk: a CI is visited once, whatever the number
+-- of routes to it. Impact flows along edges as rel_flow says; deleted and non-operational CIs neither carry
+-- nor receive it. A relationship whose `criticality` is `optional` carries no impact (not walked, not a provider).
+--
+-- severity: a CI is `down` when a group of its providers is lost, else `degraded`. Providers are the CIs
+-- impact flows from, grouped by relationship type (and by side for asymmetric types). A group is lost when
+-- any provider is down (all_required) or all providers are down (any_of), counting only the providers whose link is
+-- not soft (an any_of group with a soft link is never lost; soft: `criticality` is `degraded`); it is impaired when
+-- any provider is impaired. The statuses only grow, so the fixpoint is reached by recomputing, at each round, the
+-- groups that have a provider whose status just changed. Severity is computed inside p_max_depth.
 create or replace function impacted_by_set(p_cis uuid[], p_max_depth int default 10)
 returns table (ci_id uuid, depth int, path uuid[], via text[], severity text)
 language sql stable as $$
@@ -180,9 +193,9 @@ language sql stable set plan_cache_mode = force_custom_plan as $$
                c.class_id, c.attrs
         from cmdb.ci c
         where c.deleted_at is null and c.lifecycle = any ((select codes from ops)::text[])),
-    hosts as materialized (select l.id, l.class_id from live l where l.class_id in (select id from kc where is_host)),
+    hosts as not materialized (select l.id, l.class_id from live l where l.class_id in (select id from kc where is_host)),
     -- the live places: a failure walks down through them to the hosts they hold
-    places as materialized (select l.id from live l where l.class_id in (select id from kc where is_place)),
+    places as not materialized (select l.id from live l where l.class_id in (select id from kc where is_place)),
     rel as not materialized (
         select r.source_ci_id as s, r.target_ci_id as g, t.code
         from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id
@@ -196,8 +209,8 @@ language sql stable set plan_cache_mode = force_custom_plan as $$
         union
         select d.sid, r.s from down d
         join rel r on r.g = d.h and r.code in ('runs_on', 'located_in', 'member_of')
-        where r.s in (select id from hosts)
-           or (r.code = 'located_in' and r.s in (select id from places))),
+        where exists (select 1 from hosts where hosts.id = r.s)
+           or (r.code = 'located_in' and exists (select 1 from places where places.id = r.s))),
     hf as (select d.sid, d.h from down d join hosts on hosts.id = d.h),
     -- instances running on a lost host, directly or through a cluster it belongs to
     aw as (
@@ -249,7 +262,7 @@ language sql stable set plan_cache_mode = force_custom_plan as $$
         from ph p),
     vmr as (select w, sid, count(*) filter (where rs = 'yes') as yes_n, count(*) filter (where rs = 'unknown') as unk_n
             from fh group by w, sid),
-    coded as materialized (
+    coded as (
         select a.sid, wl.id as w, wl.name, case
             when wl.mode is null then 'mode_missing'
             when wl.mode = 'none' then 'none'
@@ -337,26 +350,34 @@ $$;
 -- Replaces cmdb.single_points_of_failure of migration 0005.
 create or replace function single_points_of_failure(p_max_depth int default 50)
 returns table (ci_id uuid, spof_id uuid, outcome text, reason text, path uuid[])
-language sql stable as $$
-    with recursive cand as (
-        select c.id from cmdb.ci c
-        where c.deleted_at is null
-          and (cmdb.class_under(c.class_id, 'host') or cmdb.class_under(c.class_id, 'datacenter'))),
+language sql stable set jit = off as $$
+    with recursive
+    -- the classes under `host` and `datacenter`, found once, not for each item
+    kc as materialized (select k.id from cmdb.ci_class k
+                        where cmdb.class_under(k.id, 'host') or cmdb.class_under(k.id, 'datacenter')),
+    cand as (select c.id from cmdb.ci c where c.deleted_at is null and c.class_id in (select id from kc)),
     e as (
         select h.sid, h.ci_id, h.outcome, h.reason
         from cmdb.ha_eval((select coalesce(array_agg(id), '{}') from cand), false) h
         join cmdb.ci c on c.id = h.ci_id join cmdb.ci_class k on k.id = c.class_id
         where h.outcome in ('stops', 'unknown') and k.code in ('application', 'business_service')),
     t as materialized (
-        select w.sid, w.id, w.parent from cmdb.impact_tree((select coalesce(array_agg(distinct e.sid), '{}') from e), p_max_depth, true) w),
-    climb(sid, ci_id, cur, path) as (
-        select e.sid, e.ci_id, e.ci_id, array[e.ci_id] from e
+        select w.sid, w.id, w.parent
+        from cmdb.impact_tree((select coalesce(array_agg(distinct e.sid), '{}') from e), p_max_depth, true) w),
+    -- from each reported item up the tree to its failed host: the path, from the item to the host
+    climb(sid, ci_id, cur, path, outcome, reason) as (
+        select e.sid, e.ci_id, e.ci_id, array[e.ci_id], e.outcome, e.reason from e
         union all
-        select k.sid, k.ci_id, t.parent, k.path || t.parent
+        select k.sid, k.ci_id, t.parent, k.path || t.parent, k.outcome, k.reason
         from climb k join t on t.sid = k.sid and t.id = k.cur),
-    paths as (select k.sid, k.ci_id, k.path from climb k where k.cur = k.sid)
-    select e.ci_id, e.sid, e.outcome, e.reason, coalesce(p.path, array[e.ci_id, e.sid])
-    from e left join paths p on p.sid = e.sid and p.ci_id = e.ci_id
+    -- an item the walk does not reach (the depth, or a link the walk does not follow) has an empty path, as before
+    paths as (
+        select distinct on (x.sid, x.ci_id) x.sid, x.ci_id, x.outcome, x.reason, x.path
+        from (select k.sid, k.ci_id, k.outcome, k.reason, k.path, 0 as pri from climb k where k.cur = k.sid
+              union all
+              select e.sid, e.ci_id, e.outcome, e.reason, '{}'::uuid[], 1 from e) x
+        order by x.sid, x.ci_id, x.pri)
+    select p.ci_id, p.sid, p.outcome, p.reason, p.path from paths p
     union all
     select c.id, null, 'unknown', 'no host or cluster is recorded for ' || c.name, array[c.id]
     from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
