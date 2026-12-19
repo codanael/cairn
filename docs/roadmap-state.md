@@ -6,7 +6,7 @@ The full plan is in [roadmap.md](roadmap.md). Last update: 2026-12-18. `(?)` mea
 
 ## Current phase
 
-Phase 9 - usability first (owner, 2026-12-18). p9s1 is done, p9s2 is in review. The plan is in
+Phase 9 - usability first (owner, 2026-12-18). p9s1 is done, p9s2 is done, p9s3 is in progress. The plan is in
 [phase9-usability.md](design/phase9-usability.md). It comes before the rest of phases 7 and 8.
 
 Phase 7 - steps 1 to 10, 13 and 14 are on `main`. The plan of steps 11 to 15 is in
@@ -41,8 +41,9 @@ screens, and the user guides (p7s15) are on hold. The first on-premises installa
 | p7s14 | done | #228 | metrics, alerts, NetworkPolicy (off by default, not tried on a real cluster); Helm is in the check image (#227) |
 | p7s15 | on hold | | user guide: the product will still change a lot (owner, 2026-12-18) |
 | p9s1 | done | #234, #236, #238 | fixes before the first installation, three parts |
-| p9s2 | in review | `feat/p9s2-slow-queries` | part 1 merged (#249). Part 2: CVE list, SPOF report (233 s to about 8 s), software list fixed. Datacenter walk still 1 to 2 s, see docs/sizing.md |
-| p9s3 to p9s16 | open | | usability, see [phase9-usability.md](design/phase9-usability.md) |
+| p9s2 | done | #249, #250 | Part 1: seed and report. Part 2: CVE list, SPOF report (233 s to about 8 s), software list fixed. Datacenter walk still 1 to 2 s, see docs/sizing.md |
+| p9s3 | in progress | `docs/p9s3-screen-review` | captures of every screen at 50,000 items, then mock-ups for the owner |
+| p9s4 to p9s16 | open | | usability, see [phase9-usability.md](design/phase9-usability.md) |
 | Connector lab | done | #205 | outside phase 7; three follow-up tasks are open in the openspec change `add-connector-lab` |
 
 ## Open decisions
